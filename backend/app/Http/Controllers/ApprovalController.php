@@ -45,6 +45,11 @@ class ApprovalController extends Controller
             'comment' => $request->comment,
         ]);
 
+        // AC7: keputusan approval masuk audit log
+        activity('approval')->performedOn($approvalRequest)->causedBy($actor)
+            ->withProperties(['action' => $request->action, 'comment' => $request->comment])
+            ->log('Approval ' . strtolower($request->action));
+
         if ($request->action === 'Reject' || $request->action === 'RequestChanges') {
             $approvalRequest->update([
                 'status' => $request->action === 'RequestChanges' ? 'Changes Requested' : 'Rejected',

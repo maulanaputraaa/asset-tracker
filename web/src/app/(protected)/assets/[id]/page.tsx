@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import {
     useAsset, useAssetTco, useGenerateQr,
+    useCheckOutAsset, useCheckInAsset, fetchAssetLabel,
 } from '@/hooks/useAssets';
 import type { AssetDetail, QrResponse } from '@/types';
 
@@ -65,6 +66,9 @@ export default function AssetDetailPage() {
     const { data: asset, isLoading, isError } = useAsset(id);
     const tco = useAssetTco(id);
     const qrMutation = useGenerateQr(id);
+    const checkOutMut = useCheckOutAsset(id);
+    const checkInMut = useCheckInAsset(id);
+    const [actionErr, setActionErr] = useState<string | null>(null);
 
     if (isLoading) {
         return (
@@ -91,6 +95,34 @@ export default function AssetDetailPage() {
         setQr(res);
     };
 
+    // Aksi aset: error dari API ditampilkan, bukan ditelan
+    const runAction = async (fn: () => Promise<unknown>) => {
+        setActionErr(null);
+        try {
+            await fn();
+        } catch (e: unknown) {
+            const m = (e as { response?: { data?: { message?: string } } })?.response?.data?.message;
+            setActionErr(m ?? 'Aksi gagal.');
+        }
+    };
+
+    const handleLabel = () =>
+        runAction(async () => {
+            const blob = await fetchAssetLabel(id);
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `${asset.asset_code}-label.pdf`;
+            a.click();
+            URL.revokeObjectURL(url);
+        });
+
+    const handleCheckOut = () => {
+        const due = window.prompt('Tanggal kembali (YYYY-MM-DD):');
+        if (!due) return;
+        runAction(() => checkOutMut.mutateAsync(due));
+    };
+
     return (
         <div className="flex flex-col gap-6">
             {/* Judul + QR */}
@@ -99,15 +131,20 @@ export default function AssetDetailPage() {
                     <h1 className="text-2xl font-semibold">{asset.name}</h1>
                     <Badge>{asset.status}</Badge>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                     <Button variant="outline" onClick={handleGenerateQr} disabled={qrMutation.isPending}>
                         {qrMutation.isPending ? 'Generating…' : 'Generate QR'}
                     </Button>
+                    <Button variant="outline" onClick={handleLabel}>Cetak Label</Button>
+                    <Button variant="outline" onClick={handleCheckOut} disabled={checkOutMut.isPending}>Check-out</Button>
+                    <Button variant="outline" onClick={() => runAction(() => checkInMut.mutateAsync())} disabled={checkInMut.isPending}>Check-in</Button>
                     <Link href="/assets">
                         <Button variant="ghost">Kembali</Button>
                     </Link>
                 </div>
             </div>
+
+            {actionErr && <p className="text-sm text-destructive">{actionErr}</p>}
 
             {qr && (
                 <Card className="gap-2">

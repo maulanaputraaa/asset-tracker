@@ -10,12 +10,15 @@ use App\Http\Controllers\WorkOrderController;
 use App\Http\Controllers\StockOpnameController;
 use App\Http\Controllers\ApprovalController;
 use App\Http\Controllers\CostEntryController;
+use App\Http\Controllers\ActivityController;
 use App\Http\Controllers\AssetCategoryController;
 use App\Http\Controllers\VendorController;
 use App\Http\Controllers\DepartmentController;
 use App\Http\Controllers\LocationController;
 use App\Http\Controllers\MaintenanceScheduleController;
 use App\Http\Controllers\BudgetController;
+use App\Http\Controllers\DamageReportController;
+use App\Http\Controllers\LocationHistoryController;
 
 // Public routes (login/register)
 Route::post('/login', [AuthController::class, 'login'])->name('login');
@@ -31,6 +34,7 @@ Route::middleware(['auth:sanctum', 'tenant'])->group(function () {
     Route::apiResource('assets', AssetController::class)->only(['index', 'show']);
     Route::apiResource('assets', AssetController::class)->only(['store', 'update', 'destroy'])->middleware('role:admin');
     Route::post('assets/{asset}/qr-generate', [AssetController::class, 'generateQr']);
+    Route::get('assets/{asset}/label', [AssetController::class, 'label']);
     Route::post('assets/{asset}/check-out', [AssetController::class, 'checkOut']);
     Route::post('assets/{asset}/check-in', [AssetController::class, 'checkIn']);
     Route::post('qr/resolve', [AssetController::class, 'resolveQr']);
@@ -59,6 +63,14 @@ Route::middleware(['auth:sanctum', 'tenant'])->group(function () {
     // Cost Tracking
     Route::apiResource('costs', CostEntryController::class)->except('store');
     Route::post('costs', [CostEntryController::class, 'store'])->middleware('role:admin,teknisi');
+
+    // Damage Reports
+    Route::apiResource('damage-reports', DamageReportController::class)->only(['index', 'store', 'show']);
+    Route::patch('damage-reports/{damage_report}', [DamageReportController::class, 'update'])->middleware('role:admin,teknisi');
+
+    // Location History
+    Route::get('location-histories', [LocationHistoryController::class, 'index']);
+    Route::get('audit-logs', [ActivityController::class, 'index']);
 
     // Master Data (admin saja)
     Route::middleware('role:admin')->group(function () {

@@ -1,8 +1,8 @@
-import { useQuery, useMutation } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '@/lib/api';
 import type {
     AssetFilters, AssetListResponse,
-    AssetDetail, TcoResponse, QrResponse,
+    AssetDetail, TcoResponse, QrResponse, CreateAssetDto, Asset,
 } from '@/types';
 
 // Susun query string, lewati field undefined/empty
@@ -55,4 +55,43 @@ export function useGenerateQr(id: number) {
         mutationFn: async () =>
             (await api.post<QrResponse>(`/assets/${id}/qr-generate`)).data,
     });
+}
+
+// POST /api/assets — buat aset (admin)
+export function useCreateAsset() {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: async (dto: Partial<CreateAssetDto>) =>
+            (await api.post<Asset>('/assets', dto)).data,
+        onSuccess: () => qc.invalidateQueries({ queryKey: ['assets'] }),
+    });
+}
+
+// POST /api/assets/{id}/check-out — butuh due_date
+export function useCheckOutAsset(id: number) {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: async (due_date: string) =>
+            (await api.post(`/assets/${id}/check-out`, { due_date })).data,
+        onSuccess: () => {
+            qc.invalidateQueries({ queryKey: ['asset', id] });
+            qc.invalidateQueries({ queryKey: ['assets'] });
+        },
+    });
+}
+
+export function useCheckInAsset(id: number) {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: async () => (await api.post(`/assets/${id}/check-in`)).data,
+        onSuccess: () => {
+            qc.invalidateQueries({ queryKey: ['asset', id] });
+            qc.invalidateQueries({ queryKey: ['assets'] });
+        },
+    });
+}
+
+// GET /api/assets/{id}/label — PDF label QR (blob)
+export async function fetchAssetLabel(id: number): Promise<Blob> {
+    return (await api.get(`/assets/${id}/label`, { responseType: 'blob' })).data;
 }

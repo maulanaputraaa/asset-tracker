@@ -9,6 +9,8 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Support\Facades\DB;
+use SimpleSoftwareIO\QrCode\Facades\QrCode;
+use Barryvdh\DomPDF\Facade\Pdf;
 
 class AssetController extends Controller
 {
@@ -202,6 +204,27 @@ class AssetController extends Controller
         $asset->update(['status' => 'Available']);
 
         return response()->json(['message' => 'Checked in.', 'assignment' => $assignment]);
+    }
+
+    // FR-4.2/4.3: cetak label QR aset (PDF)
+    public function label(Asset $asset)
+    {
+        $payload = 'aets://asset/' . ($asset->tenant->slug ?? '') . '/' . $asset->uuid;
+        $signature = base64_encode(hash_hmac('sha256', $payload, config('app.key'), true));
+        $signed = $payload . '?s=' . urlencode($signature);
+
+        $qr = (string) QrCode::format('svg')->size(170)->margin(1)->generate($signed);
+
+        $html = '<div style="font-family: DejaVu Sans, sans-serif; text-align:center; padding:10px;">'
+            . '<div style="font-size:18px; font-weight:bold;">' . e($asset->asset_code) . '</div>'
+            . '<div style="font-size:12px; margin:4px 0;">' . e($asset->name) . '</div>'
+            . $qr
+            . '<div style="font-size:10px; margin-top:6px;">' . e($asset->asset_code) . '</div>'
+            . '</div>';
+
+        return Pdf::loadHTML($html)
+            ->setPaper([0, 0, 250, 320])
+            ->download('label-' . $asset->asset_code . '.pdf');
     }
 
 }

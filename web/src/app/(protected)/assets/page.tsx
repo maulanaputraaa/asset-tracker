@@ -1,11 +1,13 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { useAssets } from '@/hooks/useAssets';
+import { useForm } from 'react-hook-form';
+import { useAssets, useCreateAsset } from '@/hooks/useAssets';
 import { useCategories, useSites } from '@/hooks/useMasterData';
 import { AssetTable } from '@/components/assets/AssetTable';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { useAuthStore } from '@/stores/authStore';
 import {
     ASSET_STATUSES,
     type AssetFilters,
@@ -15,6 +17,66 @@ import {
 const selectClass =
     'h-8 rounded-lg border border-input bg-transparent px-2.5 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50';
 
+type AssetForm = {
+    name: string;
+    category_id: string;
+    site_id: string;
+    brand?: string;
+    serial_number?: string;
+    purchase_cost?: string;
+    purchase_date?: string;
+};
+
+function CreateAssetForm({ onDone }: { onDone: () => void }) {
+    const { data: categories = [] } = useCategories();
+    const { data: sites = [] } = useSites();
+    const createMut = useCreateAsset();
+    const { register, handleSubmit, reset } = useForm<AssetForm>();
+    const [err, setErr] = useState<string | null>(null);
+
+    const onSubmit = async (d: AssetForm) => {
+        setErr(null);
+        try {
+            await createMut.mutateAsync({
+                name: d.name,
+                category_id: Number(d.category_id),
+                site_id: Number(d.site_id),
+                brand: d.brand || undefined,
+                serial_number: d.serial_number || undefined,
+                purchase_cost: d.purchase_cost ? Number(d.purchase_cost) : undefined,
+                purchase_date: d.purchase_date || undefined,
+            });
+            reset();
+            onDone();
+        } catch (e: unknown) {
+            const m = (e as { response?: { data?: { message?: string } } })?.response?.data?.message;
+            setErr(m ?? 'Gagal menyimpan aset.');
+        }
+    };
+
+    return (
+        <form onSubmit={handleSubmit(onSubmit)} className="grid grid-cols-1 gap-3 rounded-lg border bg-card p-4 md:grid-cols-3">
+            <Input placeholder="Nama aset *" {...register('name', { required: true })} />
+            <select className={selectClass} {...register('category_id', { required: true })} aria-label="Kategori">
+                <option value="">Kategori *</option>
+                {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+            <select className={selectClass} {...register('site_id', { required: true })} aria-label="Site">
+                <option value="">Site *</option>
+                {sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+            </select>
+            <Input placeholder="Merek" {...register('brand')} />
+            <Input placeholder="Serial number" {...register('serial_number')} />
+            <Input type="number" min="0" step="0.01" placeholder="Harga perolehan" {...register('purchase_cost')} />
+            <Input type="date" aria-label="Tanggal beli" {...register('purchase_date')} />
+            {err && <p className="text-sm text-destructive md:col-span-3">{err}</p>}
+            <div className="md:col-span-3">
+                <Button type="submit" disabled={createMut.isPending}>Simpan Aset</Button>
+            </div>
+        </form>
+    );
+}
+
 export default function AssetsPage() {
     const [filters, setFilters] = useState<AssetFilters>({ per_page: 15, page: 1 });
     const [searchInput, setSearchInput] = useState('');
@@ -22,6 +84,8 @@ export default function AssetsPage() {
     const { data, isLoading, isFetching } = useAssets(filters);
     const categories = useCategories();
     const sites = useSites();
+    const role = useAuthStore((s) => s.user?.role);
+    const [showCreate, setShowCreate] = useState(false);
 
     // Debounce search → commit ke filters & reset ke hal. 1
     useEffect(() => {
@@ -41,10 +105,19 @@ export default function AssetsPage() {
     return (
         <div className="flex flex-col gap-6">
             {/* Judul + jumlah */}
-            <div>
-                <h1 className="text-2xl font-semibold">Daftar Aset</h1>
-                <p className="text-sm text-muted-foreground">{total} aset terdaftar</p>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <h1 className="text-2xl font-semibold">Daftar Aset</h1>
+                    <p className="text-sm text-muted-foreground">{total} aset terdaftar</p>
+                </div>
+                {role === 'admin' && (
+                    <Button variant="outline" onClick={() => setShowCreate((v) => !v)}>
+                        {showCreate ? 'Tutup Form' : 'Tambah Aset'}
+                    </Button>
+                )}
             </div>
+
+            {showCreate && role === 'admin' && <CreateAssetForm onDone={() => setShowCreate(false)} />}
 
             {/* Filter bar */}
             <div className="grid grid-cols-1 gap-3 rounded-lg border bg-card p-4 md:grid-cols-4">

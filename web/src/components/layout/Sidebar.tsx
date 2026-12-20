@@ -15,6 +15,13 @@ import {
   Wrench,
   ClipboardList,
   CheckCircle,
+  AlertTriangle,
+  Users,
+  ScanLine,
+  Receipt,
+  Wallet,
+  CalendarClock,
+  ScrollText,
   Menu,
   X,
 } from 'lucide-react';
@@ -33,6 +40,7 @@ const navGroups: { label: string; items: NavItem[] }[] = [
     items: [
       { label: 'Dashboard', href: '/dashboard', icon: <LayoutDashboard className="size-4" /> },
       { label: 'Aset', href: '/assets', icon: <Box className="size-4" /> },
+      { label: 'Scan QR', href: '/scan', icon: <ScanLine className="size-4" /> },
     ],
   },
   {
@@ -43,6 +51,7 @@ const navGroups: { label: string; items: NavItem[] }[] = [
       { label: 'Lokasi', href: '/locations', icon: <MapPin className="size-4" /> },
       { label: 'Departemen', href: '/departments', icon: <Building2 className="size-4" /> },
       { label: 'Vendor', href: '/vendors', icon: <Truck className="size-4" /> },
+      { label: 'Pengguna', href: '/users', icon: <Users className="size-4" /> },
     ],
   },
   {
@@ -50,8 +59,13 @@ const navGroups: { label: string; items: NavItem[] }[] = [
     items: [
       { label: 'Transfer', href: '/transfers', icon: <Send className="size-4" /> },
       { label: 'Work Order', href: '/work-orders', icon: <Wrench className="size-4" /> },
+      { label: 'Laporan Kerusakan', href: '/damage-reports', icon: <AlertTriangle className="size-4" /> },
       { label: 'Stock Opname', href: '/stock-opnames', icon: <ClipboardList className="size-4" /> },
       { label: 'Approval', href: '/approvals', icon: <CheckCircle className="size-4" /> },
+      { label: 'Biaya Aset', href: '/costs', icon: <Receipt className="size-4" /> },
+      { label: 'Anggaran', href: '/budgets', icon: <Wallet className="size-4" /> },
+      { label: 'Jadwal Maintenance', href: '/schedules', icon: <CalendarClock className="size-4" /> },
+      { label: 'Audit Log', href: '/audit-logs', icon: <ScrollText className="size-4" /> },
     ],
   },
 ];

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Transfer;
+use App\Models\LocationHistory;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -103,6 +104,15 @@ class TransferController extends Controller
 
         $transfer->asset?->update(['status' => 'In Transit']);
 
+        LocationHistory::create([
+            'asset_id'       => $transfer->asset_id,
+            'from_site_id'   => $transfer->from_site_id,
+            'to_site_id'     => $transfer->to_site_id,
+            'changed_at'     => now(),
+            'changed_by'     => $request->user()?->id,
+            'reason'         => 'Dispatched',
+        ]);
+
         return response()->json(['message' => 'Dispatched.', 'transfer' => $transfer->fresh()]);
     }
 
@@ -119,16 +129,36 @@ class TransferController extends Controller
             ],
         ]);
 
+        $asset = $transfer->asset;
+
+        if (! $asset) {
+            return response()->json(['message' => 'Discrepancy: asset is not attached to this transfer.'], 422);
+        }
+
+        $fromSiteId     = $asset->site_id;
+        $fromLocationId = $asset->location_id;
+
         $transfer->update([
             'status' => 'Received',
             'received_at' => now(),
             'to_location_id' => $request->input('to_location_id', $transfer->to_location_id),
         ]);
 
-        $transfer->asset?->update([
+        $asset->update([
             'site_id' => $transfer->to_site_id,
             'location_id' => $transfer->to_location_id,
             'status' => 'Available',
+        ]);
+
+        LocationHistory::create([
+            'asset_id'         => $asset->id,
+            'from_site_id'     => $fromSiteId,
+            'to_site_id'       => $transfer->to_site_id,
+            'from_location_id' => $fromLocationId,
+            'to_location_id'   => $transfer->to_location_id,
+            'changed_at'       => now(),
+            'changed_by'       => $request->user()?->id,
+            'reason'           => 'Received',
         ]);
 
         return response()->json(['message' => 'Received.', 'transfer' => $transfer->fresh()]);
