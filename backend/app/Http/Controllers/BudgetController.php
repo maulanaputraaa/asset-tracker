@@ -24,7 +24,9 @@ class BudgetController extends Controller
             'description' => 'nullable|string',
         ]);
 
-        $budget = Budget::create($request->only(['name', 'allocated_amount', 'start_date', 'end_date', 'site_id', 'description']));
+        $budget = Budget::create($request->only([
+            'name', 'description', 'allocated_amount', 'start_date', 'end_date', 'site_id',
+        ]));
 
         return response()->json($budget, 201);
     }
@@ -38,13 +40,16 @@ class BudgetController extends Controller
     {
         $request->validate([
             'name' => 'sometimes|string|max:255',
+            'description' => 'nullable|string',
             'allocated_amount' => 'sometimes|numeric|min:0',
             'start_date' => 'sometimes|date',
             'end_date' => 'sometimes|date|after_or_equal:start_date',
             'site_id' => 'nullable|exists:sites,id',
         ]);
 
-        $budget->update($request->only(['name', 'allocated_amount', 'start_date', 'end_date', 'site_id']));
+        $budget->update($request->only([
+            'name', 'description', 'allocated_amount', 'start_date', 'end_date', 'site_id',
+        ]));
 
         return response()->json($budget);
     }

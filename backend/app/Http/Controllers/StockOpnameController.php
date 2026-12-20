@@ -7,7 +7,6 @@ use App\Models\StockOpnameItem;
 use App\Models\Asset;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
 class StockOpnameController extends Controller
 {
@@ -34,7 +33,6 @@ class StockOpnameController extends Controller
             'started_at' => now(),
         ]);
 
-        // Buat item dari semua aset di site ini
         Asset::where('site_id', $request->site_id)->get()->each(function (Asset $asset) use ($opname) {
             StockOpnameItem::create([
                 'stock_opname_id' => $opname->id,
@@ -58,7 +56,7 @@ class StockOpnameController extends Controller
     public function update(Request $request, StockOpname $stockOpname): JsonResponse
     {
         $request->validate([
-            'status' => 'sometimes|in:In Progress,Completed',
+            'status' => 'sometimes|in:In Progress,Completed,Cancelled',
         ]);
 
         $stockOpname->update($request->only(['status']));
@@ -75,7 +73,6 @@ class StockOpnameController extends Controller
 
     /**
      * POST /api/stock-opnames/{stockOpname}/scan
-     * Scanner scan QR aset saat opname.
      */
     public function scanAsset(StockOpname $stockOpname, Request $request): JsonResponse
     {
@@ -86,16 +83,20 @@ class StockOpnameController extends Controller
         $request->validate([
             'asset_uuid' => 'required|string',
             'quantity' => 'nullable|integer|min:1',
+            'location_id' => 'nullable|integer|exists:locations,id',
         ]);
 
-        $asset = Asset::withoutTenantScope()->where('uuid', $request->asset_uuid)->first();
+        $asset = Asset::withoutTenantScope()
+            ->where('tenant_id', $stockOpname->tenant_id)
+            ->where('uuid', $request->asset_uuid)
+            ->first();
 
         if (! $asset) {
-            // Catat sebagai aset tidak terdaftar
-            StockOpnameItem::firstOrCreate(
-                ['stock_opname_id' => $stockOpname->id, 'asset_id' => null],
-                ['external_uuid' => $request->asset_uuid, 'status' => 'Not Registered']
+            StockOpnameItem::updateOrCreate(
+                ['stock_opname_id' => $stockOpname->id, 'asset_id' => null, 'external_uuid' => $request->asset_uuid],
+                ['status' => 'Unregistered', 'scanned_at' => now()]
             );
+
             return response()->json(['message' => 'Aset tidak terdaftar.'], 200);
         }
 
@@ -104,21 +105,24 @@ class StockOpnameController extends Controller
             'asset_id' => $asset->id,
         ]);
 
+        $item->expected_count = $item->expected_count ?? 1;
         $item->actual_count = ($item->actual_count ?? 0) + ($request->quantity ?? 1);
-        $item->status = ($item->actual_count >= $item->expected_count) ? 'Found' : 'Partial';
+        $item->scanned_location_id = $request->location_id;
+        $wrongLocation = $request->location_id && (int) $asset->location_id !== (int) $request->location_id;
+        $item->status = $wrongLocation ? 'Wrong Location'
+            : ($item->actual_count >= $item->expected_count ? 'Found' : 'Partial');
         $item->scanned_at = now();
         $item->save();
 
         return response()->json([
-            'message' => 'Scanned.',
-            'asset' => $asset->only(['id', 'name', 'asset_code']),
+            'message' => $wrongLocation ? 'Salah lokasi.' : 'Scanned.',
+            'asset' => $asset->only(['id', 'name', 'asset_code', 'location_id']),
             'item_status' => $item->status,
         ]);
     }
 
     /**
      * POST /api/stock-opnames/{stockOpname}/finalize
-     * Tutup opname dan hitung selisih.
      */
     public function finalize(StockOpname $stockOpname): JsonResponse
     {
@@ -126,10 +130,12 @@ class StockOpnameController extends Controller
             return response()->json(['message' => 'Opname must be In Progress to finalize.'], 422);
         }
 
-        $totalExpected = $stockOpname->items()->sum('expected_count');
-        $totalActual = $stockOpname->items()->sum('actual_count');
-        $found = $stockOpname->items()->where('status', 'Found')->count();
-        $notScanned = $stockOpname->items()->where('status', 'Not Scanned')->count();
+        // FR-5.3: item yang tak pernah discan dianggap hilang
+        $stockOpname->items()->where('status', 'Not Scanned')->update(['status' => 'Missing']);
+
+        $items = $stockOpname->items();
+        $totalExpected = $items->sum('expected_count');
+        $totalActual = $items->sum('actual_count');
 
         $stockOpname->update([
             'status' => 'Completed',
@@ -142,12 +148,15 @@ class StockOpnameController extends Controller
             'message' => 'Opname finalized.',
             'stats' => [
                 'total_items' => $stockOpname->items()->count(),
-                'found' => $found,
-                'not_scanned' => $notScanned,
+                'found' => $stockOpname->items()->where('status', 'Found')->count(),
+                'missing' => $stockOpname->items()->where('status', 'Missing')->count(),
+                'wrong_location' => $stockOpname->items()->where('status', 'Wrong Location')->count(),
+                'unregistered' => $stockOpname->items()->where('status', 'Unregistered')->count(),
                 'expected_qty' => $totalExpected,
                 'actual_qty' => $totalActual,
                 'difference' => $totalExpected - $totalActual,
             ],
         ]);
     }
+
 }

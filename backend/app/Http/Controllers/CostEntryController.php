@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Asset;
 use App\Models\CostEntry;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -15,18 +16,17 @@ class CostEntryController extends Controller
             ->when($request->work_order_id, fn($q) => $q->where('work_order_id', $request->work_order_id))
             ->when($request->category, fn($q) => $q->where('category', $request->category));
 
-        $perPage = $request->input('per_page', 15);
-        $costs = $query->latest()->paginate($perPage);
-
-        return response()->json($costs);
+        return response()->json($query->latest()->paginate($request->input('per_page', 15)));
     }
 
     public function store(Request $request): JsonResponse
     {
         $request->validate([
-            'asset_id' => 'nullable|exists:assets,id',
+            'asset_id' => 'required|exists:assets,id',
             'work_order_id' => 'nullable|exists:work_orders,id',
             'transfer_id' => 'nullable|exists:transfers,id',
+            'vendor_id' => 'nullable|exists:vendors,id',
+            'budget_id' => 'nullable|exists:budgets,id',
             'category' => 'required|in:Acquisition,Maintenance,Repair,Sparepart,Logistics,Operational,Disposal',
             'amount' => 'required|numeric|min:0',
             'currency' => 'sometimes|string|size:3',
@@ -36,7 +36,7 @@ class CostEntryController extends Controller
         ]);
 
         $entry = CostEntry::create($request->only([
-            'asset_id', 'work_order_id', 'transfer_id', 'category',
+            'asset_id', 'work_order_id', 'transfer_id', 'vendor_id', 'budget_id', 'category',
             'amount', 'currency', 'transaction_date', 'description', 'invoice_number',
         ]));
 
@@ -45,7 +45,7 @@ class CostEntryController extends Controller
 
     public function show(CostEntry $costEntry): JsonResponse
     {
-        return response()->json($costEntry->load(['asset', 'workOrder', 'transfer', 'vendor']));
+        return response()->json($costEntry->load(['asset', 'workOrder', 'transfer', 'vendor', 'budget']));
     }
 
     public function update(Request $request, CostEntry $costEntry): JsonResponse
@@ -71,21 +71,20 @@ class CostEntryController extends Controller
 
     /**
      * GET /api/assets/{asset}/tco
-     * Total Cost of Ownership per aset.
      */
-    public function tco(int $assetId): JsonResponse
+    public function tco(Asset $asset): JsonResponse
     {
-        $total = CostEntry::where('asset_id', $assetId)->sum('amount');
-        $byCategory = CostEntry::where('asset_id', $assetId)
+        $total = CostEntry::where('asset_id', $asset->id)->sum('amount');
+        $byCategory = CostEntry::where('asset_id', $asset->id)
             ->selectRaw('category, SUM(amount) as total')
             ->groupBy('category')
             ->pluck('total', 'category');
 
         return response()->json([
-            'asset_id' => $assetId,
+            'asset_id' => $asset->id,
             'total_cost' => $total,
             'by_category' => $byCategory,
-            'count' => CostEntry::where('asset_id', $assetId)->count(),
+            'count' => CostEntry::where('asset_id', $asset->id)->count(),
         ]);
     }
 }

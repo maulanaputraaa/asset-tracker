@@ -22,6 +22,7 @@ class WorkOrderController extends Controller
     {
         $request->validate([
             'asset_id' => 'required|exists:assets,id',
+            'maintenance_schedule_id' => 'nullable|exists:maintenance_schedules,id',
             'type' => 'required|in:Preventive,Corrective,Inspection',
             'title' => 'required|string|max:255',
             'description' => 'nullable|string',
@@ -35,13 +36,14 @@ class WorkOrderController extends Controller
 
         $wo = WorkOrder::create([
             'asset_id' => $request->asset_id,
+            'maintenance_schedule_id' => $request->maintenance_schedule_id,
             'type' => $request->type,
             'title' => $request->title,
             'description' => $request->description,
             'technician_id' => $request->technician_id,
             'priority' => $request->priority ?? 'medium',
-            'estimated_cost' => $request->estimated_cost,
-            'estimated_hours' => $request->estimated_hours,
+            'estimated_cost' => $request->estimated_cost ?? 0,
+            'estimated_hours' => $request->estimated_hours ?? 0,
             'due_date' => $request->due_date,
             'checklist' => $request->checklist,
             'status' => 'Open',
@@ -52,28 +54,27 @@ class WorkOrderController extends Controller
 
     public function show(WorkOrder $workOrder): JsonResponse
     {
-        return response()->json($workOrder->load(['asset', 'technician', 'items']));
+        return response()->json($workOrder->load(['asset', 'technician', 'items', 'schedule']));
     }
 
     public function update(Request $request, WorkOrder $workOrder): JsonResponse
     {
         $request->validate([
-            'status' => 'sometimes|in:Open,Assigned,In Progress,Waiting Parts,Approval,Completed,Closed',
+            'status' => 'sometimes|in:Open,Assigned,In Progress,Waiting Parts,Waiting Approval,Completed,Closed',
             'technician_id' => 'nullable|exists:users,id',
             'actual_cost' => 'nullable|numeric|min:0',
+            'actual_hours' => 'nullable|integer|min:0',
             'notes' => 'nullable|string',
         ]);
 
-        $data = $request->only(['status', 'technician_id', 'actual_cost', 'notes']);
+        $data = $request->only(['status', 'technician_id', 'actual_cost', 'actual_hours', 'notes']);
 
-        // Auto-set timestamps based on status change
         if ($request->input('status') === 'In Progress' && empty($workOrder->started_at)) {
             $data['started_at'] = now();
         }
 
         if ($request->input('status') === 'Completed') {
             $data['completed_at'] = now();
-            // Auto-update asset status back to Available
             $workOrder->asset?->update(['status' => 'Available']);
         }
 
@@ -89,10 +90,6 @@ class WorkOrderController extends Controller
         return response()->json(['message' => 'Deleted.']);
     }
 
-    /**
-     * POST /api/work-orders/{workOrder}/start
-     * Teknisi mulai mengerjakan WO.
-     */
     public function start(WorkOrder $workOrder, Request $request): JsonResponse
     {
         if ($workOrder->status !== 'Assigned') {
@@ -100,17 +97,11 @@ class WorkOrderController extends Controller
         }
 
         $workOrder->update(['status' => 'In Progress', 'started_at' => now()]);
-
-        // Set aset ke Under Maintenance
         $workOrder->asset?->update(['status' => 'Under Maintenance']);
 
         return response()->json(['message' => 'Work order started.', 'work_order' => $workOrder->fresh()]);
     }
 
-    /**
-     * POST /api/work-orders/{workOrder}/complete
-     * Teknisi menandai WO selesai.
-     */
     public function complete(WorkOrder $workOrder, Request $request): JsonResponse
     {
         if ($workOrder->status !== 'In Progress') {
@@ -119,18 +110,18 @@ class WorkOrderController extends Controller
 
         $request->validate([
             'actual_cost' => 'nullable|numeric|min:0',
-            'actual_hours' => 'nullable|integer|min:1',
+            'actual_hours' => 'nullable|integer|min:0',
             'notes' => 'nullable|string',
         ]);
 
         $workOrder->update([
             'status' => 'Completed',
             'completed_at' => now(),
-            'actual_cost' => $request->actual_cost,
+            'actual_cost' => $request->actual_cost ?? 0,
+            'actual_hours' => $request->actual_hours ?? 0,
             'notes' => $request->notes,
         ]);
 
-        // Kembalikan aset ke Available
         $workOrder->asset?->update(['status' => 'Available']);
 
         return response()->json(['message' => 'Work order completed.', 'work_order' => $workOrder->fresh()]);

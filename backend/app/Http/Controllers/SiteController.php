@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Site;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class SiteController extends Controller
 {
@@ -15,11 +16,13 @@ class SiteController extends Controller
 
     public function store(Request $request): JsonResponse
     {
+        $tenantId = $request->user()->tenant_id;
+
         $request->validate([
             'name' => 'required|string|max:255',
-            'code' => 'required|string|max:50|unique:sites,code',
+            'code' => ['required', 'string', 'max:50', Rule::unique('sites', 'code')->where('tenant_id', $tenantId)],
             'address' => 'nullable|string',
-            'manager_id' => 'nullable|exists:users,id',
+            'manager_id' => ['nullable', Rule::exists('users', 'id')->where('tenant_id', $tenantId)],
         ]);
 
         $site = Site::create($request->only(['name', 'code', 'address', 'manager_id']));
@@ -34,11 +37,14 @@ class SiteController extends Controller
 
     public function update(Request $request, Site $site): JsonResponse
     {
+        $tenantId = $request->user()->tenant_id;
+
         $request->validate([
             'name' => 'sometimes|string|max:255',
-            'code' => 'sometimes|string|max:50|unique:sites,code,' . $site->id,
+            'code' => ['sometimes', 'string', 'max:50',
+                Rule::unique('sites', 'code')->where('tenant_id', $tenantId)->ignore($site->id)],
             'address' => 'nullable|string',
-            'manager_id' => 'nullable|exists:users,id',
+            'manager_id' => ['nullable', Rule::exists('users', 'id')->where('tenant_id', $tenantId)],
         ]);
 
         $site->update($request->only(['name', 'code', 'address', 'manager_id']));

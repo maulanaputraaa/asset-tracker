@@ -11,8 +11,10 @@ class Location extends Model
 {
     use BelongsToTenant;
 
-    protected $fillable = ['tenant_id', 'site_id', 'name', 'description'];
+    protected $fillable = ['tenant_id', 'site_id', 'name', 'code', 'description', 'parent_id'];
 
     public function site(): BelongsTo { return $this->belongsTo(Site::class); }
+    public function parent(): BelongsTo { return $this->belongsTo(self::class, 'parent_id'); }
+    public function children(): HasMany { return $this->hasMany(self::class, 'parent_id'); }
     public function assets(): HasMany { return $this->hasMany(Asset::class); }
 }

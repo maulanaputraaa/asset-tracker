@@ -6,6 +6,7 @@ use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 
 class UserController extends Controller
@@ -22,18 +23,20 @@ class UserController extends Controller
 
     public function store(Request $request): JsonResponse
     {
+        $tenantId = $request->user()->tenant_id;
+
         $request->validate([
             'name' => 'required|string|max:255',
-            'email' => 'required|email|unique:users,email',
+            'email' => ['required', 'email', Rule::unique('users', 'email')->where('tenant_id', $tenantId)],
             'password' => ['required', 'confirmed', Password::min(8)],
             'role' => 'required|in:admin,teknisi,karyawan',
-            'site_id' => 'nullable|exists:sites,id',
+            'site_id' => ['nullable', Rule::exists('sites', 'id')->where('tenant_id', $tenantId)],
             'phone' => 'nullable|string|max:50',
             'is_active' => 'boolean',
         ]);
 
         $user = User::create([
-            'tenant_id' => $request->header('X-Tenant-ID'),
+            'tenant_id' => $tenantId,
             'site_id' => $request->site_id,
             'name' => $request->name,
             'email' => $request->email,
@@ -54,10 +57,12 @@ class UserController extends Controller
 
     public function update(Request $request, User $user): JsonResponse
     {
+        $tenantId = $request->user()->tenant_id;
+
         $request->validate([
             'name' => 'sometimes|string|max:255',
             'role' => 'sometimes|in:admin,teknisi,karyawan',
-            'site_id' => 'nullable|exists:sites,id',
+            'site_id' => ['nullable', Rule::exists('sites', 'id')->where('tenant_id', $tenantId)],
             'phone' => 'nullable|string|max:50',
             'is_active' => 'boolean',
             'notification_preferences' => 'nullable|array',

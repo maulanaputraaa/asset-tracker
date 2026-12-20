@@ -18,7 +18,7 @@ use App\Http\Controllers\MaintenanceScheduleController;
 use App\Http\Controllers\BudgetController;
 
 // Public routes (login/register)
-Route::post('/login', [AuthController::class, 'login']);
+Route::post('/login', [AuthController::class, 'login'])->name('login');
 Route::post('/register', [AuthController::class, 'register']);
 
 // Protected routes (butuh Sanctum token + tenant context)
@@ -27,46 +27,48 @@ Route::middleware(['auth:sanctum', 'tenant'])->group(function () {
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::get('/me', [AuthController::class, 'me']);
 
-    // Users (FR-1.4: undang via email, aktif/nonaktif, assign role dan site)
-    Route::apiResource('users', UserController::class);
-
-    // Assets
-    Route::apiResource('assets', AssetController::class);
+    // Assets (tulis admin saja; lihat semua role)
+    Route::apiResource('assets', AssetController::class)->only(['index', 'show']);
+    Route::apiResource('assets', AssetController::class)->only(['store', 'update', 'destroy'])->middleware('role:admin');
     Route::post('assets/{asset}/qr-generate', [AssetController::class, 'generateQr']);
-    
-    // Transfers
-    Route::apiResource('transfers', TransferController::class);
-    Route::post('transfers/{transfer}/dispatch', [TransferController::class, 'dispatch']);
-    Route::post('transfers/{transfer}/receive', [TransferController::class, 'receive']);
-    
+    Route::post('assets/{asset}/check-out', [AssetController::class, 'checkOut']);
+    Route::post('assets/{asset}/check-in', [AssetController::class, 'checkIn']);
+    Route::post('qr/resolve', [AssetController::class, 'resolveQr']);
+    Route::get('assets/{asset}/tco', [CostEntryController::class, 'tco']);
+
+    // Transfers: semua role bisa ajukan; keputusan/dispatch/receive admin+teknisi
+    Route::apiResource('transfers', TransferController::class)->only(['index', 'show', 'store']);
+    Route::apiResource('transfers', TransferController::class)->only(['update', 'destroy'])->middleware('role:admin,teknisi');
+    Route::post('transfers/{transfer}/dispatch', [TransferController::class, 'dispatch'])->middleware('role:admin,teknisi');
+    Route::post('transfers/{transfer}/receive', [TransferController::class, 'receive'])->middleware('role:admin,teknisi');
+
     // Work Orders
     Route::apiResource('work-orders', WorkOrderController::class);
-    Route::post('work-orders/{workOrder}/start', [WorkOrderController::class, 'start']);
-    Route::post('work-orders/{workOrder}/complete', [WorkOrderController::class, 'complete']);
-    
+    Route::post('work-orders/{workOrder}/start', [WorkOrderController::class, 'start'])->middleware('role:admin,teknisi');
+    Route::post('work-orders/{workOrder}/complete', [WorkOrderController::class, 'complete'])->middleware('role:admin,teknisi');
+
     // Stock Opname
     Route::apiResource('stock-opnames', StockOpnameController::class);
     Route::post('stock-opnames/{stockOpname}/scan', [StockOpnameController::class, 'scanAsset']);
-    Route::post('stock-opnames/{stockOpname}/finalize', [StockOpnameController::class, 'finalize']);
-    
-    // Approvals
+    Route::post('stock-opnames/{stockOpname}/finalize', [StockOpnameController::class, 'finalize'])->middleware('role:admin,teknisi');
+
+    // Approvals (FR-6A: admin & teknisi bisa approve)
     Route::get('approvals/pending', [ApprovalController::class, 'pending']);
-    Route::post('approvals/{approvalRequest}/decide', [ApprovalController::class, 'decide']);
-    
+    Route::post('approvals/{approvalRequest}/decide', [ApprovalController::class, 'decide'])->middleware('role:admin,teknisi');
+
     // Cost Tracking
-    Route::apiResource('costs', CostEntryController::class);
-    Route::get('assets/{asset}/tco', [CostEntryController::class, 'tco']);
-    
-    // Master Data
-    Route::apiResource('categories', AssetCategoryController::class);
-    Route::apiResource('vendors', VendorController::class);
-    Route::apiResource('departments', DepartmentController::class);
-    Route::apiResource('locations', LocationController::class);
-    Route::apiResource('sites', SiteController::class);
-    
-    // Maintenance Schedule
-    Route::apiResource('schedules', MaintenanceScheduleController::class);
-    
-    // Budgets
-    Route::apiResource('budgets', BudgetController::class);
+    Route::apiResource('costs', CostEntryController::class)->except('store');
+    Route::post('costs', [CostEntryController::class, 'store'])->middleware('role:admin,teknisi');
+
+    // Master Data (admin saja)
+    Route::middleware('role:admin')->group(function () {
+        Route::apiResource('users', UserController::class);
+        Route::apiResource('categories', AssetCategoryController::class);
+        Route::apiResource('vendors', VendorController::class);
+        Route::apiResource('departments', DepartmentController::class);
+        Route::apiResource('locations', LocationController::class);
+        Route::apiResource('sites', SiteController::class);
+        Route::apiResource('schedules', MaintenanceScheduleController::class);
+        Route::apiResource('budgets', BudgetController::class);
+    });
 });

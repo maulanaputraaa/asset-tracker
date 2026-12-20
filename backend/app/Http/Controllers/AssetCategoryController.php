@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\AssetCategory;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class AssetCategoryController extends Controller
 {
@@ -15,8 +16,10 @@ class AssetCategoryController extends Controller
 
     public function store(Request $request): JsonResponse
     {
+        $tenantId = $request->user()->tenant_id;
+
         $request->validate([
-            'name' => 'required|string|max:255|unique:asset_categories,name',
+            'name' => ['required', 'string', 'max:255', Rule::unique('asset_categories', 'name')->where('tenant_id', $tenantId)],
             'custom_fields' => 'nullable|array',
         ]);
 
@@ -35,8 +38,11 @@ class AssetCategoryController extends Controller
 
     public function update(Request $request, AssetCategory $assetCategory): JsonResponse
     {
+        $tenantId = $request->user()->tenant_id;
+
         $request->validate([
-            'name' => 'sometimes|string|max:255|unique:asset_categories,name,' . $assetCategory->id,
+            'name' => ['sometimes', 'string', 'max:255',
+                Rule::unique('asset_categories', 'name')->where('tenant_id', $tenantId)->ignore($assetCategory->id)],
             'custom_fields' => 'nullable|array',
         ]);
 

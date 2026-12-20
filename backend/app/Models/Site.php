@@ -12,10 +12,11 @@ class Site extends Model
 {
     use HasFactory, BelongsToTenant;
 
-    protected $fillable = ['tenant_id', 'name', 'code', 'address'];
+    protected $fillable = ['tenant_id', 'name', 'code', 'address', 'manager_id'];
 
     public function tenant(): BelongsTo { return $this->belongsTo(Tenant::class); }
     public function locations(): HasMany { return $this->hasMany(Location::class); }
     public function assets(): HasMany { return $this->hasMany(Asset::class); }
     public function users(): HasMany { return $this->hasMany(User::class); }
+    public function manager(): BelongsTo { return $this->belongsTo(User::class, 'manager_id'); }
 }

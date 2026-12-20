@@ -17,5 +17,8 @@ class ApprovalWorkflow extends Model
     protected $casts = ['is_active' => 'boolean'];
 
     public function tenant(): BelongsTo { return $this->belongsTo(Tenant::class); }
-    public function steps(): HasMany { return $this->hasMany(ApprovalWorkflowStep::class, 'workflow_id')->orderBy('step_number'); }
+    public function steps(): HasMany
+    {
+        return $this->hasMany(ApprovalWorkflowStep::class, 'workflow_id')->orderBy('step_order');
+    }
 }

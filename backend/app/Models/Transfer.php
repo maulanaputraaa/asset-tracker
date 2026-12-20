@@ -13,7 +13,7 @@ class Transfer extends Model
     use HasFactory, BelongsToTenant;
 
     protected $fillable = [
-        'tenant_id', 'asset_id', 'from_site_id', 'to_site_id',
+        'tenant_id', 'transfer_number', 'asset_id', 'from_site_id', 'to_site_id',
         'to_location_id', 'requested_by', 'status', 'reason',
         'planned_date', 'dispatched_at', 'received_at',
     ];

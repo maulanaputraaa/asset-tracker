@@ -2,35 +2,45 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Tenant;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 
 class AuthController extends Controller
 {
     /**
      * POST /api/register
-     * Mendaftarkan user baru ke tenant (tenant_id diisi otomatis dari header X-Tenant-ID).
+     * Registrasi hanya membuat role karyawan; admin dibuat lewat UserController (FR-1.4).
      */
     public function register(Request $request): JsonResponse
     {
         $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'email', 'unique:users,email'],
+            'email' => ['required', 'email'],
             'password' => ['required', 'confirmed', Password::min(8)],
-            'role' => ['nullable', 'in:admin,teknisi,karyawan'],
             'site_id' => ['nullable', 'integer'],
         ]);
 
+        $tenantId = (int) $request->header('X-Tenant-ID');
+        if (! $tenantId || ! Tenant::whereKey($tenantId)->exists()) {
+            return response()->json(['message' => 'Valid X-Tenant-ID header is required.'], 422);
+        }
+
+        $request->validate([
+            'email' => [Rule::unique('users', 'email')->where('tenant_id', $tenantId)],
+        ]);
+
         $user = User::create([
-            'tenant_id' => $request->header('X-Tenant-ID'),
+            'tenant_id' => $tenantId,
             'site_id' => $request->input('site_id'),
             'name' => $request->name,
             'email' => $request->email,
             'password' => Hash::make($request->password),
-            'role' => $request->input('role', 'karyawan'),
+            'role' => 'karyawan',
             'is_active' => true,
             'notification_preferences' => [
                 'email' => true,
@@ -51,7 +61,8 @@ class AuthController extends Controller
 
     /**
      * POST /api/login
-     * Login dengan email+password, kembalikan Sanctum token.
+     * Email unik per tenant; kirim X-Tenant-ID untuk memilih tenant.
+     * shortcut: tanpa header, ambil user pertama dengan email itu (kompatibel single-tenant).
      */
     public function login(Request $request): JsonResponse
     {
@@ -60,24 +71,23 @@ class AuthController extends Controller
             'password' => ['required'],
         ]);
 
-        $user = User::where('email', $request->email)->first();
+        $query = User::where('email', $request->email);
+        if ($request->filled('tenant_id') || $request->hasHeader('X-Tenant-ID')) {
+            $query->where('tenant_id', $request->input('tenant_id', $request->header('X-Tenant-ID')));
+        }
+
+        $user = $query->first();
 
         if (! $user || ! Hash::check($request->password, $user->password)) {
-            return response()->json([
-                'message' => 'Invalid credentials.',
-            ], 401);
+            return response()->json(['message' => 'Invalid credentials.'], 401);
         }
 
         if (! $user->is_active) {
-            return response()->json([
-                'message' => 'Account is deactivated.',
-            ], 403);
+            return response()->json(['message' => 'Account is deactivated.'], 403);
         }
 
-        // Revoke all existing tokens lalu buat yang baru
         $user->tokens()->delete();
         $token = $user->createToken('device-' . now()->timestamp)->plainTextToken;
-
         $user->update(['last_login_at' => now()]);
 
         return response()->json([
@@ -87,10 +97,6 @@ class AuthController extends Controller
         ]);
     }
 
-    /**
-     * POST /api/logout
-     * Hapus semua token device saat ini.
-     */
     public function logout(Request $request): JsonResponse
     {
         $request->user()->currentAccessToken()->delete();
@@ -98,10 +104,6 @@ class AuthController extends Controller
         return response()->json(['message' => 'Logged out.']);
     }
 
-    /**
-     * GET /api/me
-     * Return data user yang sedang login.
-     */
     public function me(Request $request): JsonResponse
     {
         return response()->json([

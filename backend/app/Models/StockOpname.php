@@ -12,7 +12,10 @@ class StockOpname extends Model
 {
     use HasFactory, BelongsToTenant;
 
-    protected $fillable = ['tenant_id', 'site_id', 'name', 'status', 'started_at', 'completed_at'];
+    protected $fillable = [
+        'tenant_id', 'site_id', 'name', 'status', 'started_at', 'completed_at',
+        'discrepancy_expected', 'discrepancy_actual',
+    ];
 
     protected $casts = [
         'started_at' => 'datetime',

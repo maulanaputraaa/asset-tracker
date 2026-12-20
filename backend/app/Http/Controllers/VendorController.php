@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Models\Vendor;
-use Illuminate\Http\JsonData;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -11,7 +10,7 @@ class VendorController extends Controller
 {
     public function index(): JsonResponse
     {
-        return response()->json(Vendor::latest()->get());
+        return response()->json(Vendor::withCount('assets')->latest()->get());
     }
 
     public function store(Request $request): JsonResponse
@@ -31,7 +30,7 @@ class VendorController extends Controller
 
     public function show(Vendor $vendor): JsonResponse
     {
-        return response()->json($vendor);
+        return response()->json($vendor->load('assets'));
     }
 
     public function update(Request $request, Vendor $vendor): JsonResponse
@@ -51,6 +50,10 @@ class VendorController extends Controller
 
     public function destroy(Vendor $vendor): JsonResponse
     {
+        if ($vendor->assets()->exists()) {
+            return response()->json(['message' => 'Vendor still linked to assets.'], 422);
+        }
+
         $vendor->delete();
 
         return response()->json(['message' => 'Deleted.']);

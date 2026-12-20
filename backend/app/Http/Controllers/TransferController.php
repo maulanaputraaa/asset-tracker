@@ -3,11 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Models\Transfer;
-use App\Models\TransferItem;
-use App\Models\Asset;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 class TransferController extends Controller
 {
@@ -25,8 +24,11 @@ class TransferController extends Controller
             'asset_ids' => 'required|array|min:1',
             'asset_ids.*' => 'exists:assets,id',
             'from_site_id' => 'required|exists:sites,id',
-            'to_site_id' => 'required|exists:sites,id|different:from_site_id',
-            'to_location_id' => 'nullable|exists:locations,id',
+            'to_site_id' => 'required|exists:sites,id',
+            'to_location_id' => [
+                'nullable',
+                Rule::exists('locations', 'id')->where('site_id', $request->input('to_site_id')),
+            ],
             'reason' => 'nullable|string',
             'planned_date' => 'nullable|date',
         ]);
@@ -34,7 +36,7 @@ class TransferController extends Controller
         DB::beginTransaction();
         try {
             foreach ($request->asset_ids as $assetId) {
-                Transfer::create([
+                $transfer = Transfer::create([
                     'asset_id' => $assetId,
                     'from_site_id' => $request->from_site_id,
                     'to_site_id' => $request->to_site_id,
@@ -43,6 +45,11 @@ class TransferController extends Controller
                     'reason' => $request->reason,
                     'planned_date' => $request->planned_date,
                     'status' => 'Draft',
+                ]);
+
+                // Nomor surat jalan unik; id dipakai agar tidak bentrok antar tenant.
+                $transfer->update([
+                    'transfer_number' => 'TRF-' . now()->format('Ymd') . '-' . str_pad((string) $transfer->id, 5, '0', STR_PAD_LEFT),
                 ]);
             }
 
@@ -83,10 +90,6 @@ class TransferController extends Controller
         return response()->json(['message' => 'Deleted.']);
     }
 
-    /**
-     * POST /api/transfers/{transfer}/dispatch
-     * Confirm keluar gudang asal (scanner scan QR).
-     */
     public function dispatch(Transfer $transfer, Request $request): JsonResponse
     {
         if ($transfer->status !== 'Approved') {
@@ -98,21 +101,23 @@ class TransferController extends Controller
             'dispatched_at' => now(),
         ]);
 
-        // Update aset ke status In Transit
         $transfer->asset?->update(['status' => 'In Transit']);
 
         return response()->json(['message' => 'Dispatched.', 'transfer' => $transfer->fresh()]);
     }
 
-    /**
-     * POST /api/transfers/{transfer}/receive
-     * Konfirmasi penerimaan di gudang tujuan.
-     */
     public function receive(Transfer $transfer, Request $request): JsonResponse
     {
         if ($transfer->status !== 'In Transit') {
             return response()->json(['message' => 'Transfer must be In Transit before receive.'], 422);
         }
+
+        $request->validate([
+            'to_location_id' => [
+                'nullable',
+                Rule::exists('locations', 'id')->where('site_id', $transfer->to_site_id),
+            ],
+        ]);
 
         $transfer->update([
             'status' => 'Received',
@@ -120,7 +125,6 @@ class TransferController extends Controller
             'to_location_id' => $request->input('to_location_id', $transfer->to_location_id),
         ]);
 
-        // Pindahkan aset ke site & lokasi baru
         $transfer->asset?->update([
             'site_id' => $transfer->to_site_id,
             'location_id' => $transfer->to_location_id,
