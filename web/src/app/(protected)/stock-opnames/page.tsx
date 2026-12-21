@@ -26,7 +26,7 @@ interface StockOpname {
 }
 
 const selectClass =
-    'h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm text-foreground outline-none focus-visible:border-ring';
+    'h-9 w-full rounded-md border border-input bg-card px-3 text-sm text-foreground outline-none focus-visible:border-ring';
 
 function ScanBox({ opnameId, onScanned }: { opnameId: number; onScanned: () => Promise<unknown> }) {
     const { data: assetsPage } = useAssets({ per_page: 100 });

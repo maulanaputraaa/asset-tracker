@@ -63,6 +63,11 @@ class DatabaseSeeder extends Seeder
             ['code' => 'SITE-001'],
             ['name' => 'Gudang Utama', 'address' => 'Jl. Industri No. 1', 'tenant_id' => $tenant->id]
         );
+        // Site tujuan demo transfer (AC10)
+        Site::firstOrCreate(
+            ['code' => 'SITE-002'],
+            ['name' => 'Gudang Cabang', 'address' => 'Jl. Raya No. 2', 'tenant_id' => $tenant->id]
+        );
 
         // 6. Aset demo (idempoten, aman di-rerun)
         $this->call(AssetDemoSeeder::class);

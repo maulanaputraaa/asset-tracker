@@ -46,8 +46,9 @@ Route::middleware(['auth:sanctum', 'tenant'])->group(function () {
     Route::post('transfers/{transfer}/dispatch', [TransferController::class, 'dispatch'])->middleware('role:admin,teknisi');
     Route::post('transfers/{transfer}/receive', [TransferController::class, 'receive'])->middleware('role:admin,teknisi');
 
-    // Work Orders
-    Route::apiResource('work-orders', WorkOrderController::class);
+    // Work Orders: baca semua role; buat/ubah/hapus admin+teknisi; eksekusi admin+teknisi
+    Route::apiResource('work-orders', WorkOrderController::class)->only(['index', 'show']);
+    Route::apiResource('work-orders', WorkOrderController::class)->only(['store', 'update', 'destroy'])->middleware('role:admin,teknisi');
     Route::post('work-orders/{workOrder}/start', [WorkOrderController::class, 'start'])->middleware('role:admin,teknisi');
     Route::post('work-orders/{workOrder}/complete', [WorkOrderController::class, 'complete'])->middleware('role:admin,teknisi');
 

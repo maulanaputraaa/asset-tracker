@@ -1,0 +1,101 @@
+# AETS — Asset & Equipment Tracking System
+
+Pelacakan aset multi-tenant berbasis QR untuk perusahaan dengan banyak site dan gudang.
+
+- **backend/** — Laravel 13 REST API (Sanctum token, MySQL, RBAC admin/teknisi/karyawan)
+- **web/** — Next.js 16 (App Router, TypeScript, Tailwind, shadcn/ui, React Query, Zustand)
+- **mobile/** — Flutter scanner (Tahap D, belum diaktifkan di CI)
+
+## Fitur
+
+| Modul | Keterangan |
+|---|---|
+| Aset | CRUD, filter status/kategori/site, pencarian, pagination, riwayat status & lokasi, QR label PDF bertanda tangan HMAC |
+| Transfer | Draft → Approved → In Transit → Received; validasi aset milik tenant & berada di site asal; terhubung approval workflow |
+| Approval | Request multi-step, keputusan Approve/Reject/RequestChanges + komentar; pemohon tidak boleh menyetujui miliknya (SOD) |
+| Work order | Preventive/Corrective/Inspection; start/complete mengubah status aset (Under Maintenance ↔ Available) |
+| Laporan kerusakan | Foto, status, tindak lanjut; Triage membuat work order Corrective + assign teknisi |
+| Stock opname | Sesi per site, bandingkan tercatat vs temuan |
+| Biaya & anggaran | Biaya aset, budget per kategori |
+| Jadwal pemeliharaan | Per aset / kategori |
+| Master data | Site, lokasi, kategori, departemen, vendor, pengguna |
+| Lain-lain | Scan QR, audit log, dashboard ringkasan |
+
+## Akun demo (hasil `php artisan db:seed`)
+
+| Peran | Email | Password |
+|---|---|---|
+| Admin | admin@demo.com | password |
+| Teknisi | teknisi@demo.com | password |
+| Karyawan | karyawan@demo.com | password |
+
+Seeder membuat tenant `default`, site `SITE-001` (Gudang Utama) dan `SITE-002` (Gudang Cabang), kategori, vendor, departemen, dan aset demo — idempoten.
+
+## Menjalankan lokal (Windows + Laragon)
+
+Backend (port 8011; 8000 dipakai proyek lain):
+
+```powershell
+cd backend
+composer install
+copy .env.example .env
+php artisan key:generate
+# set DB_DATABASE=asset_tracker, DB_USERNAME=root, DB_PASSWORD= (sesuai MySQL lokal)
+php artisan migrate --seed
+php artisan serve --port=8011
+```
+
+Web (port 3000):
+
+```powershell
+cd web
+npm ci
+# .env.local:
+#   NEXT_PUBLIC_API_URL=http://127.0.0.1:8011/api
+npm run dev
+```
+
+Buka `http://localhost:3000` (landing publik), lalu `/login` dengan akun demo.
+
+## Test & CI
+
+```powershell
+cd backend
+php artisan test        # 19 test, 125 assertion — butuh DB MySQL asset_tracker_test
+```
+
+`backend/phpunit.xml` memakai koneksi MySQL `asset_tracker_test` (bukan `:memory:`). Buat database kosong sebelum menjalankan test:
+
+```sql
+CREATE DATABASE asset_tracker_test;
+```
+
+Web:
+
+```powershell
+cd web
+npx tsc --noEmit
+npm run build
+```
+
+CI (`.github/workflows/ci.yml`): job `backend` (MySQL 8 service, PHP 8.3, `php artisan test`) dan job `web` (Node 22, `npm ci`, `tsc`, `npm run build`) jalan di setiap push/PR.
+
+## Alur demo transfer (AC10)
+
+1. Login `admin@demo.com`.
+2. Menu **Transfer** → pilih aset & site asal, site tujuan **Gudang Cabang**, (opsional) lokasi tujuan → **Buat Draft**.
+3. **Setujui** → **Dispatch** (aset jadi `In Transit`) → **Receive** (aset pindah site, kembali `Available`).
+
+## Acceptance criteria (PRD v1.3)
+
+| AC | Status | Bukti |
+|---|---|---|
+| AC1–AC6 | Lulus | `backend/tests/Feature/TenantIsolationRbacTest.php` |
+| AC7 audit log | Lulus | idem |
+| AC8 dashboard | Lulus | `test_dashboard_numbers_match_database_for_logged_in_tenant` |
+| AC9 CI | Siap | `.github/workflows/ci.yml` (hijau lokal; run pertama setelah push) |
+| AC10 landing + akun demo + transfer | Sebagian | Landing publik + alur transfer terverifikasi lokal; deploy belum |
+
+## Belum dikerjakan
+
+Tahap C: deploy, video demo, deskripsi/topik repo GitHub. Tahap D: aplikasi Flutter scanner. Celah UI tersisa: komponen shadcn (`toast`, `dialog`, `table`, `select`) belum dipakai konsisten; tidak ada unit test frontend.

@@ -23,6 +23,7 @@ export interface CreateWorkOrderDto {
     title: string;
     priority?: 'low' | 'medium' | 'high' | 'urgent';
     due_date?: string;
+    technician_id?: number;
 }
 
 export function useWorkOrders(filters: { status?: string } = {}) {
@@ -62,7 +63,8 @@ export function useStartWorkOrder() {
 export function useCompleteWorkOrder() {
     const qc = useQueryClient();
     return useMutation({
-        mutationFn: async (id: number) => (await api.post(`/work-orders/${id}/complete`)).data,
+        mutationFn: async ({ id, actual_cost, actual_hours }: { id: number; actual_cost?: number; actual_hours?: number }) =>
+            (await api.post(`/work-orders/${id}/complete`, { actual_cost, actual_hours })).data,
         onSuccess: () => qc.invalidateQueries({ queryKey: ['work-orders'] }),
     });
 }

@@ -28,4 +28,11 @@ api.interceptors.response.use(
     }
 );
 
+// Ambil pesan error dari respons API (422/403/404) untuk ditampilkan di form
+export function apiError(e: unknown): string {
+    const x = e as { response?: { data?: { message?: string; errors?: Record<string, string[]> } } };
+    const first = x?.response?.data?.errors && Object.values(x.response.data.errors)[0]?.[0];
+    return first ?? x?.response?.data?.message ?? 'Terjadi kesalahan.';
+}
+
 export default api;

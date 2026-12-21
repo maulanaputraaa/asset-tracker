@@ -28,8 +28,8 @@ export function useCreateDamageReport() {
 export function useUpdateDamageReport() {
     const qc = useQueryClient();
     return useMutation({
-        mutationFn: async ({ id, status }: { id: number; status: string }) =>
-            (await api.patch<DamageReport>(`/damage-reports/${id}`, { status })).data,
+        mutationFn: async ({ id, status, technician_id }: { id: number; status: string; technician_id?: number }) =>
+            (await api.patch<DamageReport>(`/damage-reports/${id}`, { status, technician_id })).data,
         onSuccess: () => qc.invalidateQueries({ queryKey: ['damage-reports'] }),
     });
 }

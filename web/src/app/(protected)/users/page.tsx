@@ -18,7 +18,7 @@ type UserForm = {
 };
 
 const selectClass =
-    'h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm text-foreground outline-none focus-visible:border-ring';
+    'h-9 w-full rounded-md border border-input bg-card px-3 text-sm text-foreground outline-none focus-visible:border-ring';
 
 export default function UsersPage() {
     const { data: page, isLoading, refetch } = useQuery({

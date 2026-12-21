@@ -61,9 +61,9 @@ class AssetDemoSeeder extends Seeder
         // Cost entries buat 1 aset (tab "Biaya" jadi ada isinya) — idempoten
         $target = Asset::where('asset_code', 'AST-DEMO-0001')->first();
         if ($target && CostEntry::where('asset_id', $target->id)->count() === 0) {
-            CostEntry::create(['asset_id' => $target->id, 'category' => 'Acquisition', 'amount' => 450000000, 'transaction_date' => '2024-03-10', 'description' => 'Pembelian mesin']);
-            CostEntry::create(['asset_id' => $target->id, 'category' => 'Maintenance', 'amount' => 12000000, 'transaction_date' => '2025-06-15', 'description' => 'Servis PM kuartalan']);
-            CostEntry::create(['asset_id' => $target->id, 'category' => 'Sparepart', 'amount' => 3500000, 'transaction_date' => '2025-09-02', 'description' => 'Penggantian chuck']);
+            CostEntry::forceCreate(['tenant_id' => $tenant->id, 'asset_id' => $target->id, 'category' => 'Acquisition', 'amount' => 450000000, 'transaction_date' => '2024-03-10', 'description' => 'Pembelian mesin']);
+            CostEntry::forceCreate(['tenant_id' => $tenant->id, 'asset_id' => $target->id, 'category' => 'Maintenance', 'amount' => 12000000, 'transaction_date' => '2025-06-15', 'description' => 'Servis PM kuartalan']);
+            CostEntry::forceCreate(['tenant_id' => $tenant->id, 'asset_id' => $target->id, 'category' => 'Sparepart', 'amount' => 3500000, 'transaction_date' => '2025-09-02', 'description' => 'Penggantian chuck']);
         }
 
         $this->command?->info('Seed 10 aset + 3 cost entry selesai.');

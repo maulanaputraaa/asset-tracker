@@ -59,7 +59,7 @@ export default function SchedulesPage() {
             <form onSubmit={handleSubmit(onSubmit)} className="grid max-w-2xl grid-cols-1 gap-3 rounded-lg border bg-card p-4 md:grid-cols-3">
                 <Input placeholder="Nama jadwal *" {...register('name', { required: true })} />
                 <Input type="number" min="1" placeholder="Interval (hari) *" {...register('interval_days', { required: true })} />
-                <select {...register('asset_id')} className="h-8 rounded-lg border border-input bg-transparent px-2.5 text-sm" aria-label="Aset">
+                <select {...register('asset_id')} className="h-9 rounded-md border border-input bg-card px-3 text-sm" aria-label="Aset">
                     <option value="">Aset (opsional)</option>
                     {(assetsPage?.data ?? []).map((a) => (
                         <option key={a.id} value={a.id}>{a.asset_code} — {a.name}</option>

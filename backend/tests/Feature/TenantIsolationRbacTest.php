@@ -2,9 +2,17 @@
 
 namespace Tests\Feature;
 
+use App\Models\ApprovalAction;
+use App\Models\ApprovalRequest;
+use App\Models\ApprovalWorkflow;
+use App\Models\ApprovalWorkflowStep;
 use App\Models\Asset;
 use App\Models\AssetCategory;
+use App\Models\Location;
+use App\Models\Transfer;
+use App\Models\WorkOrder;
 use App\Models\DamageReport;
+use App\Models\LocationHistory;
 use App\Models\Site;
 use App\Models\Tenant;
 use App\Models\User;
@@ -117,6 +125,348 @@ class TenantIsolationRbacTest extends TestCase
         $this->postJson('/api/sites', [])->assertForbidden();
     }
 
+    public function test_transfer_dispatch_receive_moves_asset_to_destination_site(): void
+    {
+        $siteA1 = Site::find($this->assetA->site_id);
+        $siteA2 = Site::create(['tenant_id' => $this->a->id, 'name' => 'Site Tujuan', 'code' => 'SITE-A2']);
+
+        Sanctum::actingAs($this->adminA);
+
+        $this->postJson('/api/transfers', [
+            'asset_ids' => [$this->assetA->id],
+            'from_site_id' => $siteA1->id,
+            'to_site_id' => $siteA2->id,
+        ])->assertCreated();
+
+        $transfer = \App\Models\Transfer::withoutGlobalScopes()->where('asset_id', $this->assetA->id)->firstOrFail();
+
+        // Belum Approved: dispatch ditolak
+        $this->postJson("/api/transfers/{$transfer->id}/dispatch")->assertStatus(422);
+
+        $this->patchJson("/api/transfers/{$transfer->id}", ['status' => 'Approved'])->assertOk();
+        $this->postJson("/api/transfers/{$transfer->id}/dispatch")
+            ->assertOk()
+            ->assertJsonPath('transfer.status', 'In Transit');
+        $this->assertSame('In Transit', $this->assetA->fresh()->status);
+
+        $this->postJson("/api/transfers/{$transfer->id}/receive")
+            ->assertOk()
+            ->assertJsonPath('transfer.status', 'Received');
+
+        $asset = $this->assetA->fresh();
+        $this->assertSame($siteA2->id, $asset->site_id, 'Aset tidak pindah ke site tujuan');
+        $this->assertSame('Available', $asset->status);
+
+        $received = LocationHistory::withoutGlobalScopes()
+            ->where('asset_id', $asset->id)->where('reason', 'Received')->first();
+        $this->assertNotNull($received, 'Riwayat lokasi Received tidak tercatat');
+        $this->assertSame($siteA2->id, $received->to_site_id);
+
+        // Tenant B tidak boleh melihat/menyentuh transfer tenant A
+        Sanctum::actingAs($this->adminB);
+        $this->getJson("/api/transfers/{$transfer->id}")->assertNotFound();
+        $this->postJson("/api/transfers/{$transfer->id}/receive")->assertNotFound();
+    }
+
+    public function test_work_order_start_and_complete_changes_asset_status(): void
+    {
+        Sanctum::actingAs($this->adminA);
+
+        $wo = $this->postJson('/api/work-orders', [
+            'asset_id' => $this->assetA->id, 'type' => 'Preventive', 'title' => 'Servis rutin',
+        ])->assertCreated()->json();
+        $id = $wo['id'];
+
+        // Open -> start ditolak 422
+        $this->postJson("/api/work-orders/{$id}/start")->assertStatus(422);
+
+        $this->patchJson("/api/work-orders/{$id}", ['status' => 'Assigned'])->assertOk();
+
+        // Karyawan tidak boleh start
+        Sanctum::actingAs($this->karyawanA);
+        $this->postJson("/api/work-orders/{$id}/start")->assertForbidden();
+
+        Sanctum::actingAs($this->teknisiA);
+        $this->postJson("/api/work-orders/{$id}/start")
+            ->assertOk()
+            ->assertJsonPath('work_order.status', 'In Progress');
+        $this->assertSame('Under Maintenance', $this->assetA->fresh()->status);
+
+        // Complete ditolak kalau belum In Progress (sudah In Progress, uji sebaliknya via WO lain tidak perlu)
+        $this->postJson("/api/work-orders/{$id}/complete", ['actual_cost' => 150000, 'actual_hours' => 2])
+            ->assertOk()
+            ->assertJsonPath('work_order.status', 'Completed');
+        $this->assertSame('Available', $this->assetA->fresh()->status);
+
+        // Complete ulang -> 422
+        $this->postJson("/api/work-orders/{$id}/complete")->assertStatus(422);
+    }
+
+    public function test_dashboard_numbers_match_database_for_logged_in_tenant(): void
+    {
+        // Data tambahan tenant A (2 In Use, 2 Under Maintenance; assetA Available) -> total 5
+        foreach (['In Use', 'In Use', 'Under Maintenance', 'Under Maintenance'] as $i => $status) {
+            $this->asset($this->a, "AST-AX$i")->update(['status' => $status]);
+        }
+        // Noise tenant B dengan status yang sama, tidak boleh ikut terhitung
+        $this->asset($this->b, 'AST-BX1')->update(['status' => 'In Use']);
+        $this->asset($this->b, 'AST-BX2')->update(['status' => 'Under Maintenance']);
+
+        $wfA = ApprovalWorkflow::create(['tenant_id' => $this->a->id, 'request_type' => 'Asset', 'name' => 'WF A', 'is_active' => true]);
+        $wfB = ApprovalWorkflow::create(['tenant_id' => $this->b->id, 'request_type' => 'Asset', 'name' => 'WF B', 'is_active' => true]);
+        ApprovalRequest::create([
+            'tenant_id' => $this->a->id, 'workflow_id' => $wfA->id,
+            'approvable_type' => Asset::class, 'approvable_id' => $this->assetA->id,
+            'requester_id' => $this->karyawanA->id, 'current_step' => 1, 'status' => 'Pending',
+        ]);
+        foreach ([1, 2] as $n) {
+            ApprovalRequest::create([
+                'tenant_id' => $this->b->id, 'workflow_id' => $wfB->id,
+                'approvable_type' => Asset::class, 'approvable_id' => $this->assetB->id,
+                'requester_id' => $this->adminB->id, 'current_step' => 1, 'status' => 'Pending',
+            ]);
+        }
+
+        Sanctum::actingAs($this->adminA);
+
+        // Angka yang dipakai dashboard web: GET /assets (total per status) + GET /approvals/pending
+        $total = $this->getJson('/api/assets?per_page=1')->assertOk()->json('total');
+        $inUse = $this->getJson('/api/assets?status=In Use&per_page=1')->assertOk()->json('total');
+        $maint = $this->getJson('/api/assets?status=Under Maintenance&per_page=1')->assertOk()->json('total');
+        $pending = count($this->getJson('/api/approvals/pending')->assertOk()->json());
+
+        $this->assertSame(Asset::withoutTenantScope()->where('tenant_id', $this->a->id)->count(), $total);
+        $this->assertSame(2, $inUse);
+        $this->assertSame(2, $maint);
+        $this->assertSame(1, $pending);
+    }
+
+    public function test_transfer_validates_origin_site_tenant_and_destination_location(): void
+    {
+        $siteA1 = Site::find($this->assetA->site_id);
+        $siteA2 = Site::create(['tenant_id' => $this->a->id, 'name' => 'Site Tujuan', 'code' => 'SITE-A2']);
+        $loc = Location::create(['tenant_id' => $this->a->id, 'site_id' => $siteA2->id, 'name' => 'Ruang Server', 'code' => 'LOC-A2']);
+
+        Sanctum::actingAs($this->adminA);
+
+        // from_site_id tidak cocok dengan site aset -> 422
+        $this->postJson('/api/transfers', [
+            'asset_ids' => [$this->assetA->id],
+            'from_site_id' => $siteA2->id, 'to_site_id' => $siteA1->id,
+        ])->assertStatus(422);
+
+        // Aset tenant lain -> 422, tidak bocor jadi transfer
+        $this->postJson('/api/transfers', [
+            'asset_ids' => [$this->assetB->id],
+            'from_site_id' => $this->assetB->site_id, 'to_site_id' => $siteA1->id,
+        ])->assertStatus(422);
+
+        // Lokasi tujuan harus milik site tujuan (validasi rule) -> 422
+        $this->postJson('/api/transfers', [
+            'asset_ids' => [$this->assetA->id],
+            'from_site_id' => $siteA1->id, 'to_site_id' => $siteA2->id,
+            'to_location_id' => Location::create(['tenant_id' => $this->a->id, 'site_id' => $siteA1->id, 'name' => 'Lokasi Site Lama', 'code' => 'LOC-A1'])->id,
+        ])->assertStatus(422);
+
+        // Jalur benar: receive tanpa body memakai to_location_id transfer
+        $this->postJson('/api/transfers', [
+            'asset_ids' => [$this->assetA->id],
+            'from_site_id' => $siteA1->id, 'to_site_id' => $siteA2->id, 'to_location_id' => $loc->id,
+        ])->assertCreated();
+
+        $transfer = Transfer::withoutGlobalScopes()->where('asset_id', $this->assetA->id)->latest('id')->firstOrFail();
+        $this->patchJson("/api/transfers/{$transfer->id}", ['status' => 'Approved'])->assertOk();
+        $this->postJson("/api/transfers/{$transfer->id}/dispatch")->assertOk();
+        $this->postJson("/api/transfers/{$transfer->id}/receive")->assertOk();
+
+        $asset = $this->assetA->fresh();
+        $this->assertSame($siteA2->id, $asset->site_id);
+        $this->assertSame($loc->id, $asset->location_id, 'location_id aset tidak ikut pindah ke lokasi tujuan');
+    }
+
+    public function test_transfer_approved_via_approval_workflow_then_dispatched(): void
+    {
+        $siteA1 = Site::find($this->assetA->site_id);
+        $siteA2 = Site::create(['tenant_id' => $this->a->id, 'name' => 'Site Tujuan', 'code' => 'SITE-A2']);
+
+        Sanctum::actingAs($this->adminA);
+        $this->postJson('/api/transfers', [
+            'asset_ids' => [$this->assetA->id], 'from_site_id' => $siteA1->id, 'to_site_id' => $siteA2->id,
+        ])->assertCreated();
+        $transfer = Transfer::withoutGlobalScopes()->where('asset_id', $this->assetA->id)->firstOrFail();
+        $this->assertSame('Draft', $transfer->status);
+
+        $workflow = ApprovalWorkflow::create(['tenant_id' => $this->a->id, 'request_type' => 'Transfer', 'name' => 'WF Transfer', 'is_active' => true]);
+        ApprovalWorkflowStep::create(['workflow_id' => $workflow->id, 'step_order' => 1, 'approver_type' => 'role', 'approver_value' => 'admin']);
+        $req = ApprovalRequest::create([
+            'tenant_id' => $this->a->id, 'workflow_id' => $workflow->id,
+            'approvable_type' => Transfer::class, 'approvable_id' => $transfer->id,
+            'requester_id' => $this->adminA->id, 'current_step' => 1, 'status' => 'Pending',
+        ]);
+
+        Sanctum::actingAs($this->teknisiA);
+        $this->postJson("/api/approvals/{$req->id}/decide", ['action' => 'Approve'])->assertOk();
+
+        $this->assertSame('Approved', $transfer->fresh()->status, 'Approval tidak meng-approve transfer');
+        $this->postJson("/api/transfers/{$transfer->id}/dispatch")->assertOk();
+    }
+
+    public function test_approval_multistep_reject_and_request_changes(): void
+    {
+        $workflow = ApprovalWorkflow::create(['tenant_id' => $this->a->id, 'request_type' => 'Asset', 'name' => 'WF 2 Step', 'is_active' => true]);
+        ApprovalWorkflowStep::create(['workflow_id' => $workflow->id, 'step_order' => 1, 'approver_type' => 'role', 'approver_value' => 'admin']);
+        ApprovalWorkflowStep::create(['workflow_id' => $workflow->id, 'step_order' => 2, 'approver_type' => 'role', 'approver_value' => 'admin']);
+
+        $make = fn () => ApprovalRequest::create([
+            'tenant_id' => $this->a->id, 'workflow_id' => $workflow->id,
+            'approvable_type' => Asset::class, 'approvable_id' => $this->assetA->id,
+            'requester_id' => $this->adminA->id, 'current_step' => 1, 'status' => 'Pending',
+        ]);
+
+        // Multi-step: approve step 1 -> tetap Pending, current_step 2; approve step 2 -> Approved
+        $multi = $make();
+        Sanctum::actingAs($this->teknisiA);
+        $this->postJson("/api/approvals/{$multi->id}/decide", ['action' => 'Approve'])
+            ->assertOk()
+            ->assertJsonPath('message', 'Step 1 approved. Next step pending.');
+        $this->assertSame('Pending', $multi->fresh()->status);
+        $this->assertSame(2, $multi->fresh()->current_step);
+
+        $this->postJson("/api/approvals/{$multi->id}/decide", ['action' => 'Approve'])->assertOk();
+        $this->assertSame('Approved', $multi->fresh()->status);
+
+        // Reject
+        $rejected = $make();
+        $this->postJson("/api/approvals/{$rejected->id}/decide", ['action' => 'Reject', 'comment' => 'tidak perlu'])
+            ->assertOk();
+        $this->assertSame('Rejected', $rejected->fresh()->status);
+
+        // RequestChanges
+        $changes = $make();
+        $this->postJson("/api/approvals/{$changes->id}/decide", ['action' => 'RequestChanges'])
+            ->assertOk();
+        $this->assertSame('Changes Requested', $changes->fresh()->status);
+
+        // Sudah tidak Pending -> decide ditolak 422
+        $this->postJson("/api/approvals/{$rejected->id}/decide", ['action' => 'Approve'])->assertStatus(422);
+    }
+
+    public function test_work_order_approved_via_approval_becomes_assigned(): void
+    {
+        Sanctum::actingAs($this->adminA);
+        $wo = $this->postJson('/api/work-orders', [
+            'asset_id' => $this->assetA->id, 'type' => 'Corrective', 'title' => 'Ganti bearing',
+            'technician_id' => $this->teknisiA->id,
+        ])->assertCreated()->json();
+        $this->assertSame('Open', $wo['status']);
+
+        $workflow = ApprovalWorkflow::create(['tenant_id' => $this->a->id, 'request_type' => 'WorkOrder', 'name' => 'WF WO', 'is_active' => true]);
+        ApprovalWorkflowStep::create(['workflow_id' => $workflow->id, 'step_order' => 1, 'approver_type' => 'role', 'approver_value' => 'admin']);
+        $req = ApprovalRequest::create([
+            'tenant_id' => $this->a->id, 'workflow_id' => $workflow->id,
+            'approvable_type' => WorkOrder::class, 'approvable_id' => $wo['id'],
+            'requester_id' => $this->adminA->id, 'current_step' => 1, 'status' => 'Pending',
+        ]);
+
+        Sanctum::actingAs($this->teknisiA);
+        $this->postJson("/api/approvals/{$req->id}/decide", ['action' => 'Approve'])->assertOk();
+
+        $this->assertSame('Assigned', WorkOrder::withoutGlobalScopes()->find($wo['id'])->status);
+    }
+
+    public function test_work_order_complete_keeps_non_maintenance_asset_status_and_karyawan_cannot_create(): void
+    {
+        // Karyawan tidak boleh membuat work order
+        Sanctum::actingAs($this->karyawanA);
+        $this->postJson('/api/work-orders', [
+            'asset_id' => $this->assetA->id, 'type' => 'Preventive', 'title' => 'X',
+        ])->assertForbidden();
+
+        Sanctum::actingAs($this->adminA);
+        $wo = $this->postJson('/api/work-orders', [
+            'asset_id' => $this->assetA->id, 'type' => 'Preventive', 'title' => 'Servis',
+        ])->assertCreated()->json();
+        $id = $wo['id'];
+        $this->patchJson("/api/work-orders/{$id}", ['status' => 'Assigned'])->assertOk();
+        $this->postJson("/api/work-orders/{$id}/start")->assertOk();
+
+        // Simulasi aset sedang dipinjam saat WO selesai: complete tidak boleh menimpa status In Use
+        $this->assetA->update(['status' => 'In Use']);
+        $this->postJson("/api/work-orders/{$id}/complete")->assertOk();
+
+        $this->assertSame('In Use', $this->assetA->fresh()->status, 'complete menimpa status aset non-maintenance');
+    }
+
+    public function test_qr_resolve_rejects_bad_signature_and_cross_tenant_payload(): void
+    {
+        Sanctum::actingAs($this->adminA);
+
+        $qr = $this->postJson("/api/assets/{$this->assetA->id}/qr-generate")->assertOk()->json();
+        $signed = $qr['signed_payload'];
+
+        // Payload sah -> aset ketemu
+        $this->postJson('/api/qr/resolve', ['payload' => $signed])
+            ->assertOk()
+            ->assertJsonPath('id', $this->assetA->id);
+
+        // Signature diubah -> 422
+        $tampered = preg_replace('/s=.*$/', 's=' . urlencode(base64_encode('palsu')), $signed);
+        $this->postJson('/api/qr/resolve', ['payload' => $tampered])
+            ->assertStatus(422)
+            ->assertJsonPath('message', 'Invalid signature.');
+
+        // Tanpa signature -> 422
+        $this->postJson('/api/qr/resolve', ['payload' => $qr['qr_payload']])
+            ->assertStatus(422)
+            ->assertJsonPath('message', 'Invalid signature.');
+
+        // Format bukan QR aset -> 422
+        $this->postJson('/api/qr/resolve', ['payload' => 'https://contoh.test/bukan-qr'])
+            ->assertStatus(422)
+            ->assertJsonPath('message', 'Invalid QR payload.');
+
+        // Payload sah milik tenant B -> 404 buat user tenant A (FR-4.5)
+        Sanctum::actingAs($this->adminB);
+        $signedB = $this->postJson("/api/assets/{$this->assetB->id}/qr-generate")->assertOk()->json('signed_payload');
+        Sanctum::actingAs($this->adminA);
+        $this->postJson('/api/qr/resolve', ['payload' => $signedB])->assertNotFound();
+    }
+
+    public function test_requester_cannot_approve_own_request_but_other_approver_can(): void
+    {
+        $workflow = ApprovalWorkflow::create([
+            'tenant_id' => $this->a->id, 'request_type' => 'Asset', 'name' => 'WF Aset', 'is_active' => true,
+        ]);
+        ApprovalWorkflowStep::create([
+            'workflow_id' => $workflow->id, 'step_order' => 1, 'approver_type' => 'role', 'approver_value' => 'admin',
+        ]);
+        $req = ApprovalRequest::create([
+            'tenant_id' => $this->a->id, 'workflow_id' => $workflow->id,
+            'approvable_type' => Asset::class, 'approvable_id' => $this->assetA->id,
+            'requester_id' => $this->adminA->id, 'current_step' => 1, 'status' => 'Pending',
+        ]);
+
+        // FR-6A.7: pemohon tidak boleh approve request sendiri
+        Sanctum::actingAs($this->adminA);
+        $this->postJson("/api/approvals/{$req->id}/decide", ['action' => 'Approve', 'comment' => 'self'])
+            ->assertForbidden();
+        $this->assertSame('Pending', $req->fresh()->status);
+        $this->assertSame(0, ApprovalAction::where('approval_request_id', $req->id)->count());
+
+        // Approver lain (teknisi) boleh; step terakhir -> Approved + audit log
+        Sanctum::actingAs($this->teknisiA);
+        $this->postJson("/api/approvals/{$req->id}/decide", ['action' => 'Approve', 'comment' => 'ok'])
+            ->assertOk()
+            ->assertJsonPath('message', 'Fully approved. Action executed.');
+
+        $this->assertSame('Approved', $req->fresh()->status);
+        $this->assertSame(1, ApprovalAction::where('approval_request_id', $req->id)->count());
+        $this->assertDatabaseHas('activity_log', [
+            'subject_type' => ApprovalRequest::class, 'subject_id' => $req->id,
+            'causer_id' => $this->teknisiA->id, 'description' => 'Approval approve',
+        ]);
+    }
+
     public function test_audit_log_records_asset_creation_and_is_tenant_scoped(): void
     {
         Sanctum::actingAs($this->adminA);
@@ -147,5 +497,26 @@ class TenantIsolationRbacTest extends TestCase
             ->assertOk()->assertJsonPath('status', 'Triage');
         $this->patchJson("/api/damage-reports/{$this->reportA->id}", ['status' => 'Ngawur'])
             ->assertUnprocessable();
+    }
+
+    public function test_triage_creates_corrective_work_order_once_and_assigns_technician(): void
+    {
+        Sanctum::actingAs($this->adminA);
+        $before = WorkOrder::count();
+
+        $res = $this->patchJson("/api/damage-reports/{$this->reportA->id}", [
+            'status' => 'Triage', 'technician_id' => $this->teknisiA->id,
+        ])->assertOk();
+
+        $res->assertJsonPath('status', 'Triage')
+            ->assertJsonPath('work_order.type', 'Corrective')
+            ->assertJsonPath('work_order.status', 'Assigned')
+            ->assertJsonPath('work_order.technician_id', $this->teknisiA->id)
+            ->assertJsonPath('work_order.asset_id', $this->assetA->id);
+        $this->assertSame($before + 1, WorkOrder::count());
+
+        // Triage ulang tidak buat WO dobel
+        $this->patchJson("/api/damage-reports/{$this->reportA->id}", ['status' => 'Triage'])->assertOk();
+        $this->assertSame($before + 1, WorkOrder::count());
     }
 }

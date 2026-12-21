@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Asset;
 use App\Models\Transfer;
 use App\Models\LocationHistory;
 use Illuminate\Http\JsonResponse;
@@ -33,6 +34,14 @@ class TransferController extends Controller
             'reason' => 'nullable|string',
             'planned_date' => 'nullable|date',
         ]);
+
+        // Aset harus milik tenant pemohon dan benar-benar berada di site asal
+        $assets = Asset::whereIn('id', $request->asset_ids)->get()->keyBy('id');
+        foreach (array_unique($request->asset_ids) as $assetId) {
+            if (! isset($assets[$assetId]) || (int) $assets[$assetId]->site_id !== (int) $request->from_site_id) {
+                return response()->json(['message' => 'Asset not found at origin site.'], 422);
+            }
+        }
 
         DB::beginTransaction();
         try {

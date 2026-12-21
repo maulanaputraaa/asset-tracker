@@ -1,7 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
+import { usePathname } from 'next/navigation';
+import { useEffect, useState } from 'react';
 import { cn } from 'cn';
 import {
   LayoutDashboard,
@@ -24,15 +25,11 @@ import {
   ScrollText,
   Menu,
   X,
+  Hexagon,
 } from 'lucide-react';
 import type { UserRole } from '@/types';
 
-type NavItem = {
-  label: string;
-  href: string;
-  icon: React.ReactNode;
-  roles?: UserRole[];
-};
+type NavItem = { label: string; href: string; icon: React.ReactNode; roles?: UserRole[] };
 
 const navGroups: { label: string; items: NavItem[] }[] = [
   {
@@ -70,73 +67,72 @@ const navGroups: { label: string; items: NavItem[] }[] = [
   },
 ];
 
-function Sidebar({
-  userRole,
-  currentPath,
-}: {
-  userRole?: UserRole;
-  currentPath: string;
-}) {
+function Sidebar({ userRole }: { userRole?: UserRole }) {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const pathname = usePathname();
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setMobileOpen(false);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [mobileOpen]);
 
   const filtered = navGroups.map((g) => ({
     ...g,
-    items: g.items.filter(
-      (item) => !item.roles || (userRole && item.roles.includes(userRole))
-    ),
+    items: g.items.filter((item) => !item.roles || (userRole && item.roles.includes(userRole))),
   }));
 
   return (
     <>
-      {/* Overlay mobile */}
       {mobileOpen && (
-        <div
-          className="fixed inset-0 z-40 bg-black/50 md:hidden"
-          onClick={() => setMobileOpen(false)}
-        />
+        <div className="fixed inset-0 z-40 bg-black/60 md:hidden" onClick={() => setMobileOpen(false)} aria-hidden />
       )}
 
-      {/* Toggle mobile */}
       <button
-        className="fixed top-4 left-4 z-50 md:hidden rounded-lg border bg-background p-2 shadow-sm"
+        className="fixed top-3 left-3 z-50 rounded-md border border-sidebar-border bg-sidebar p-2 text-sidebar-foreground shadow-lg md:hidden"
         onClick={() => setMobileOpen((v) => !v)}
+        aria-label={mobileOpen ? 'Tutup menu' : 'Buka menu'}
+        aria-expanded={mobileOpen}
       >
         {mobileOpen ? <X className="size-4" /> : <Menu className="size-4" />}
       </button>
 
       <aside
         className={cn(
-          'fixed inset-y-0 left-0 z-40 w-64 transform border-r bg-background transition-transform duration-200 md:relative md:translate-x-0',
+          'fixed inset-y-0 left-0 z-40 flex w-64 shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground transition-transform duration-200 md:static md:translate-x-0',
           mobileOpen ? 'translate-x-0' : '-translate-x-full'
         )}
       >
-        <div className="flex h-16 items-center border-b px-6">
-          <Link href="/dashboard" className="flex items-center gap-2 font-semibold">
-            <Box className="size-5 text-primary" />
-            <span>Asset Tracker</span>
+        <div className="flex h-16 items-center gap-2.5 border-b border-sidebar-border px-5">
+          <Link href="/dashboard" className="flex items-center gap-2.5">
+            <Hexagon className="size-6 text-sidebar-primary" strokeWidth={2.5} />
+            <span className="flex flex-col leading-none">
+              <span className="font-mono text-sm font-semibold tracking-[0.18em]">AETS</span>
+              <span className="mt-1 text-[10px] tracking-wide text-sidebar-foreground/55">Asset Tracking</span>
+            </span>
           </Link>
         </div>
 
-        <nav className="flex flex-col gap-6 p-4">
+        <nav className="flex flex-1 flex-col gap-5 overflow-y-auto px-3 py-4">
           {filtered.map((group) => (
-            <div key={group.label} className="flex flex-col gap-1">
-              <span className="px-3 text-xs font-medium text-muted-foreground">
+            <div key={group.label} className="flex flex-col gap-0.5">
+              <span className="px-3 pb-1.5 font-mono text-[10px] font-medium tracking-[0.14em] text-sidebar-foreground/65 uppercase">
                 {group.label}
               </span>
               {group.items.map((item) => {
-                const isActive =
-                  currentPath === item.href ||
-                  currentPath.startsWith(item.href + '/');
+                const isActive = pathname === item.href || pathname.startsWith(item.href + '/');
                 return (
                   <Link
                     key={item.href}
                     href={item.href}
                     onClick={() => setMobileOpen(false)}
+                    aria-current={isActive ? 'page' : undefined}
                     className={cn(
-                      'flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors',
+                      'flex items-center gap-2.5 rounded-md px-3 py-1.5 text-[13px] transition-colors',
                       isActive
-                        ? 'bg-primary text-primary-foreground'
-                        : 'text-foreground hover:bg-muted'
+                        ? 'bg-sidebar-primary font-medium text-sidebar-primary-foreground'
+                        : 'text-sidebar-foreground/75 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'
                     )}
                   >
                     {item.icon}
@@ -147,6 +143,10 @@ function Sidebar({
             </div>
           ))}
         </nav>
+
+        <div className="border-t border-sidebar-border px-5 py-3">
+          <p className="font-mono text-[10px] tracking-wide text-sidebar-foreground/55">AETS v1.3 · lokal</p>
+        </div>
       </aside>
     </>
   );

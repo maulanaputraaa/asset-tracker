@@ -71,7 +71,7 @@ export default function BudgetsPage() {
                 <Input type="number" min="0" step="0.01" placeholder="Alokasi (IDR) *" {...register('allocated_amount', { required: true })} />
                 <Input type="date" aria-label="Mulai" {...register('start_date', { required: true })} />
                 <Input type="date" aria-label="Selesai" {...register('end_date', { required: true })} />
-                <select {...register('site_id')} className="h-8 rounded-lg border border-input bg-transparent px-2.5 text-sm" aria-label="Site">
+                <select {...register('site_id')} className="h-9 rounded-md border border-input bg-card px-3 text-sm" aria-label="Site">
                     <option value="">Semua site</option>
                     {sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
                 </select>

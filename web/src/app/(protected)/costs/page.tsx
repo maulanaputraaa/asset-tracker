@@ -70,13 +70,13 @@ export default function CostsPage() {
         <div className="flex flex-col gap-6">
             <h1 className="text-2xl font-semibold">Biaya Aset</h1>
             <form onSubmit={handleSubmit(onSubmit)} className="grid max-w-2xl grid-cols-1 gap-3 rounded-lg border bg-card p-4 md:grid-cols-2">
-                <select {...register('asset_id', { required: true })} className="h-8 rounded-lg border border-input bg-transparent px-2.5 text-sm" aria-label="Aset">
+                <select {...register('asset_id', { required: true })} className="h-9 rounded-md border border-input bg-card px-3 text-sm" aria-label="Aset">
                     <option value="">Aset *</option>
                     {(assetsPage?.data ?? []).map((a) => (
                         <option key={a.id} value={a.id}>{a.asset_code} — {a.name}</option>
                     ))}
                 </select>
-                <select {...register('category', { required: true })} className="h-8 rounded-lg border border-input bg-transparent px-2.5 text-sm" aria-label="Kategori biaya">
+                <select {...register('category', { required: true })} className="h-9 rounded-md border border-input bg-card px-3 text-sm" aria-label="Kategori biaya">
                     <option value="">Kategori *</option>
                     {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
                 </select>

@@ -34,7 +34,7 @@ class ApprovalController extends Controller
         $actor = $request->user();
 
         // FR-6A.7: segregation of duties
-        if ($actor->id === $approvalRequest->requester_id) {
+        if ((int) $actor->id === (int) $approvalRequest->requester_id) {
             return response()->json(['message' => 'You cannot approve your own request.'], 403);
         }
 

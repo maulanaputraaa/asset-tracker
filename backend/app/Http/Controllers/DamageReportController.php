@@ -3,11 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\Models\DamageReport;
+use App\Models\WorkOrder;
 use App\Models\Asset;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Routing\Controller;
+use Illuminate\Validation\Rule;
 
 class DamageReportController extends Controller
 {
@@ -55,10 +57,31 @@ class DamageReportController extends Controller
     {
         $request->validate([
             'status' => 'required|in:Pending,Triage,Done',
+            'technician_id' => ['nullable', Rule::exists('users', 'id')->where('tenant_id', $damageReport->tenant_id)],
         ]);
 
+        $wasTriage = $damageReport->status === 'Triage';
         $damageReport->update(['status' => $request->status]);
 
-        return response()->json($damageReport->load(['asset', 'reporter']));
+        // Triage = buat work order Corrective; hanya sekali per transisi ke Triage
+        $workOrder = null;
+        if ($request->status === 'Triage' && ! $wasTriage) {
+            $asset = $damageReport->asset;
+            $workOrder = WorkOrder::create([
+                'tenant_id' => $damageReport->tenant_id,
+                'asset_id' => $damageReport->asset_id,
+                'technician_id' => $request->technician_id,
+                'type' => 'Corrective',
+                'status' => $request->technician_id ? 'Assigned' : 'Open',
+                'priority' => 'medium',
+                'title' => 'Perbaikan: '.($asset?->name ?? 'Aset #'.$damageReport->asset_id),
+                'description' => $damageReport->complaint,
+                'due_date' => now()->addDays(7),
+            ]);
+        }
+
+        return response()->json(
+            $damageReport->load(['asset', 'reporter'])->toArray() + ['work_order' => $workOrder]
+        );
     }
 }

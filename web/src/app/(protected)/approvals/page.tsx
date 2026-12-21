@@ -1,7 +1,10 @@
 'use client';
-import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
-import api from '@/lib/api';
+import { Input } from '@/components/ui/input';
+import api, { apiError } from '@/lib/api';
+import { useAuthStore } from '@/stores/authStore';
 
 interface ApprovalRequest {
     id: number;
@@ -14,20 +17,34 @@ interface ApprovalRequest {
 }
 
 export default function ApprovalsPage() {
-    const { data: approvals = [], isLoading, refetch } = useQuery({
+    const qc = useQueryClient();
+    const [comments, setComments] = useState<Record<number, string>>({});
+    const [err, setErr] = useState<string | null>(null);
+    // Endpoint decide hanya untuk admin/teknisi; sembunyikan tombol untuk karyawan
+    const role = useAuthStore((s) => s.user?.role);
+    const canDecide = role === 'admin' || role === 'teknisi';
+
+    const { data: approvals = [], isLoading } = useQuery({
         queryKey: ['approvals', 'pending'],
         queryFn: async () => (await api.get<ApprovalRequest[]>('/approvals/pending')).data,
         refetchOnWindowFocus: false,
     });
 
-    const decide = async (id: number, action: 'Approve' | 'Reject') => {
-        await api.post(`/approvals/${id}/decide`, { action });
-        await refetch();
+    const decide = async (id: number, action: 'Approve' | 'Reject' | 'RequestChanges') => {
+        setErr(null);
+        try {
+            await api.post(`/approvals/${id}/decide`, { action, comment: comments[id] || undefined });
+            setComments((c) => ({ ...c, [id]: '' }));
+            await qc.invalidateQueries({ queryKey: ['approvals'] });
+        } catch (e) {
+            setErr(apiError(e));
+        }
     };
 
     return (
         <div className="flex flex-col gap-6">
             <h1 className="text-2xl font-semibold">Approval</h1>
+            {err && <p className="text-sm text-destructive">{err}</p>}
             {isLoading ? (
                 <p className="text-sm text-muted-foreground">Memuat...</p>
             ) : approvals.length === 0 ? (
@@ -41,13 +58,25 @@ export default function ApprovalsPage() {
                                 <span className="text-sm text-muted-foreground">{a.status}</span>
                             </div>
                             <p className="text-xs text-muted-foreground">
-                                {a.approvable_type.split('\\').pop()} #{a.approvable_id}
+                                {a.approvable_type.split('\\').pop()} #{a.approvable_id} · langkah {a.current_step}
                             </p>
                             <p className="text-xs">Pemohon: {a.requester?.name ?? '-'}</p>
-                            <div className="mt-2 flex gap-2">
-                                <Button variant="outline" onClick={() => decide(a.id, 'Approve')}>Setujui</Button>
-                                <Button variant="outline" onClick={() => decide(a.id, 'Reject')}>Tolak</Button>
-                            </div>
+                            {canDecide && (
+                                <>
+                                    <Input
+                                        className="mt-2"
+                                        placeholder="Komentar (opsional)"
+                                        aria-label={`Komentar untuk request ${a.id}`}
+                                        value={comments[a.id] ?? ''}
+                                        onChange={(e) => setComments((c) => ({ ...c, [a.id]: e.target.value }))}
+                                    />
+                                    <div className="mt-2 flex flex-wrap gap-2">
+                                        <Button variant="outline" onClick={() => decide(a.id, 'Approve')}>Setujui</Button>
+                                        <Button variant="outline" onClick={() => decide(a.id, 'Reject')}>Tolak</Button>
+                                        <Button variant="outline" onClick={() => decide(a.id, 'RequestChanges')}>Minta Perubahan</Button>
+                                    </div>
+                                </>
+                            )}
                         </div>
                     ))}
                 </div>

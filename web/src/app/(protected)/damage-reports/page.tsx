@@ -1,7 +1,10 @@
 'use client';
+import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import api, { apiError } from '@/lib/api';
 import { useAssets } from '@/hooks/useAssets';
 import { useDamageReports, useCreateDamageReport, useUpdateDamageReport } from '@/hooks/useDamageReports';
 
@@ -13,6 +16,13 @@ const STORAGE_BASE = (process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:8000/
 export default function DamageReportsPage() {
     const { data: page, isLoading } = useDamageReports();
     const { data: assetsPage } = useAssets({ per_page: 100 });
+    const { data: usersPage } = useQuery({
+        queryKey: ['users', 'teknisi'],
+        queryFn: async () => (await api.get<{ data: { id: number; name: string }[] }>('/users', {
+            params: { role: 'teknisi', per_page: 100 },
+        })).data,
+    });
+    const technicians = usersPage?.data ?? [];
     const createMut = useCreateDamageReport();
     const updateMut = useUpdateDamageReport();
     const { register, handleSubmit, reset } = useForm<DamageForm>();
@@ -26,6 +36,17 @@ export default function DamageReportsPage() {
         reset();
     };
 
+    const [techFor, setTechFor] = useState<Record<number, string>>({});
+    const [err, setErr] = useState<string | null>(null);
+    const update = async (id: number, status: string, technician_id?: number) => {
+        setErr(null);
+        try {
+            await updateMut.mutateAsync({ id, status, technician_id });
+        } catch (e) {
+            setErr(apiError(e));
+        }
+    };
+
     const reports = page?.data ?? [];
 
     return (
@@ -33,7 +54,7 @@ export default function DamageReportsPage() {
             <h1 className="text-2xl font-semibold">Laporan Kerusakan</h1>
 
             <form onSubmit={handleSubmit(onSubmit)} className="max-w-md space-y-3 rounded-lg border bg-card p-4">
-                <select {...register('asset_id', { required: true })} className="h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm">
+                <select {...register('asset_id', { required: true })} className="h-9 w-full rounded-md border border-input bg-card px-3 text-sm">
                     <option value="">Pilih aset</option>
                     {(assetsPage?.data ?? []).map((a) => (
                         <option key={a.id} value={a.id}>{a.asset_code} — {a.name}</option>
@@ -60,10 +81,23 @@ export default function DamageReportsPage() {
                             )}
                             <div className="mt-2 flex gap-2">
                                 {r.status === 'Pending' && (
-                                    <Button variant="outline" onClick={() => updateMut.mutate({ id: r.id, status: 'Triage' })}>Triage</Button>
+                                    <>
+                                        <select
+                                            aria-label={`Teknisi untuk laporan ${r.id}`}
+                                            value={techFor[r.id] ?? ''}
+                                            onChange={(e) => setTechFor((t) => ({ ...t, [r.id]: e.target.value }))}
+                                            className="h-8 rounded-lg border border-input bg-transparent px-2 text-sm"
+                                        >
+                                            <option value="">Teknisi (opsional)</option>
+                                            {technicians.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+                                        </select>
+                                        <Button variant="outline" onClick={() => update(r.id, 'Triage', Number(techFor[r.id]) || undefined)}>
+                                            Triage → Work Order
+                                        </Button>
+                                    </>
                                 )}
                                 {r.status === 'Triage' && (
-                                    <Button variant="outline" onClick={() => updateMut.mutate({ id: r.id, status: 'Done' })}>Selesai</Button>
+                                    <Button variant="outline" onClick={() => update(r.id, 'Done')}>Selesai</Button>
                                 )}
                             </div>
                         </div>

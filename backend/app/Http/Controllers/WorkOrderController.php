@@ -75,7 +75,7 @@ class WorkOrderController extends Controller
 
         if ($request->input('status') === 'Completed') {
             $data['completed_at'] = now();
-            $workOrder->asset?->update(['status' => 'Available']);
+            $this->releaseAsset($workOrder);
         }
 
         $workOrder->update($data);
@@ -122,8 +122,18 @@ class WorkOrderController extends Controller
             'notes' => $request->notes,
         ]);
 
-        $workOrder->asset?->update(['status' => 'Available']);
+        $this->releaseAsset($workOrder);
 
         return response()->json(['message' => 'Work order completed.', 'work_order' => $workOrder->fresh()]);
+    }
+
+    // Hanya lepas status Under Maintenance yang dipasang saat start; status lain (mis. In Use) jangan ditimpa
+    private function releaseAsset(WorkOrder $workOrder): void
+    {
+        $asset = $workOrder->asset;
+
+        if ($asset && $asset->status === 'Under Maintenance') {
+            $asset->update(['status' => 'Available']);
+        }
     }
 }
