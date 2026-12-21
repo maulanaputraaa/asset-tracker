@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "407b0ba1c49d04c31fa348adab2fed1c",
+    "content-hash": "d55ba9675ed35161ce93bdcf207f1b32",
     "packages": [
         {
             "name": "bacon/bacon-qr-code",
@@ -5530,6 +5530,7 @@
                 "issues": "https://github.com/SimpleSoftwareIO/simple-qrcode/issues",
                 "source": "https://github.com/SimpleSoftwareIO/simple-qrcode/tree/4.2.0"
             },
+            "abandoned": "defectivecode/qrcode",
             "time": "2021-02-08T20:43:55+00:00"
         },
         {
@@ -10875,7 +10876,7 @@
     "prefer-stable": true,
     "prefer-lowest": false,
     "platform": {
-        "php": "^8.3"
+        "php": "^8.4"
     },
     "platform-dev": [],
     "plugin-api-version": "2.3.0"
