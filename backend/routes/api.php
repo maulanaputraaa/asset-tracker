@@ -62,7 +62,7 @@ Route::middleware(['auth:sanctum', 'tenant'])->group(function () {
     Route::post('approvals/{approvalRequest}/decide', [ApprovalController::class, 'decide'])->middleware('role:admin,teknisi');
 
     // Cost Tracking
-    Route::apiResource('costs', CostEntryController::class)->except('store');
+    Route::apiResource('costs', CostEntryController::class)->parameters(['costs' => 'costEntry'])->except('store');
     Route::post('costs', [CostEntryController::class, 'store'])->middleware('role:admin,teknisi');
 
     // Damage Reports
@@ -76,12 +76,12 @@ Route::middleware(['auth:sanctum', 'tenant'])->group(function () {
     // Master Data (admin saja)
     Route::middleware('role:admin')->group(function () {
         Route::apiResource('users', UserController::class);
-        Route::apiResource('categories', AssetCategoryController::class);
+        Route::apiResource('categories', AssetCategoryController::class)->parameters(['categories' => 'assetCategory']);
         Route::apiResource('vendors', VendorController::class);
         Route::apiResource('departments', DepartmentController::class);
         Route::apiResource('locations', LocationController::class);
         Route::apiResource('sites', SiteController::class);
-        Route::apiResource('schedules', MaintenanceScheduleController::class);
+        Route::apiResource('schedules', MaintenanceScheduleController::class)->parameters(['schedules' => 'maintenanceSchedule']);
         Route::apiResource('budgets', BudgetController::class);
     });
 });

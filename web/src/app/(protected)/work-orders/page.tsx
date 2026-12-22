@@ -137,7 +137,7 @@ export default function WorkOrdersPage() {
                             <p className="font-medium">{w.title}</p>
                             <p className="text-sm text-muted-foreground">{w.type} · {w.status}</p>
                             {w.asset && <p className="text-xs">{w.asset.asset_code} — {w.asset.name}</p>}
-                            {w.due_date && <p className="text-xs">Due: {w.due_date}</p>}
+                            {w.due_date && <p className="text-xs">Due: {w.due_date.slice(0, 10)}</p>}
                             {canEdit && <div className="mt-2 flex gap-2">
                                 {w.status === 'Open' && (
                                     <Button variant="outline" onClick={() => updateMut.mutate({ id: w.id, status: 'Assigned' }, {

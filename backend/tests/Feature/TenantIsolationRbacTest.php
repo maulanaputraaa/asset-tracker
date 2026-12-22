@@ -519,4 +519,27 @@ class TenantIsolationRbacTest extends TestCase
         $this->patchJson("/api/damage-reports/{$this->reportA->id}", ['status' => 'Triage'])->assertOk();
         $this->assertSame($before + 1, WorkOrder::count());
     }
+
+    public function test_resource_routes_bind_model_for_costs_categories_schedules(): void
+    {
+        Sanctum::actingAs($this->adminA);
+
+        $category = AssetCategory::where('name', 'Cat AST-A1')->firstOrFail();
+        $this->getJson("/api/categories/{$category->id}")->assertOk()->assertJsonPath('id', $category->id);
+
+        $schedule = \App\Models\MaintenanceSchedule::create([
+            'tenant_id' => $this->a->id, 'asset_id' => $this->assetA->id,
+            'name' => 'Servis QA', 'interval_days' => 30, 'is_active' => true,
+            'next_due_date' => '2026-02-01',
+        ]);
+        $this->getJson("/api/schedules/{$schedule->id}")->assertOk()->assertJsonPath('id', $schedule->id);
+
+        $cost = \App\Models\CostEntry::create([
+            'tenant_id' => $this->a->id, 'asset_id' => $this->assetA->id,
+            'category' => 'Operational', 'amount' => 12345,
+            'transaction_date' => '2026-01-01',
+        ]);
+        $this->deleteJson("/api/costs/{$cost->id}")->assertOk();
+        $this->assertDatabaseMissing('cost_entries', ['id' => $cost->id]);
+    }
 }

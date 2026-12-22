@@ -119,7 +119,7 @@ export default function CostsPage() {
                         <div key={c.id} className="flex items-center justify-between rounded-lg border bg-card p-3 text-sm">
                             <div>
                                 <p className="font-medium">{c.asset ? `${c.asset.asset_code} — ${c.asset.name}` : `Aset #${c.id}`}</p>
-                                <p className="text-xs text-muted-foreground">{c.category} · {c.transaction_date ?? '-'} {c.description ? `· ${c.description}` : ''}</p>
+                                <p className="text-xs text-muted-foreground">{c.category} · {c.transaction_date?.slice(0, 10) ?? '-'} {c.description ? `· ${c.description}` : ''}</p>
                             </div>
                             <div className="flex items-center gap-3">
                                 <span className="font-medium">{fmtIDR.format(c.amount)}</span>
