@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import api, { apiError } from '@/lib/api';
+import { notify } from '@/lib/notify';
 import { useAuthStore } from '@/stores/authStore';
 
 interface ApprovalRequest {
@@ -36,8 +37,10 @@ export default function ApprovalsPage() {
             await api.post(`/approvals/${id}/decide`, { action, comment: comments[id] || undefined });
             setComments((c) => ({ ...c, [id]: '' }));
             await qc.invalidateQueries({ queryKey: ['approvals'] });
+            notify.success(action === 'Approve' ? 'Permintaan disetujui' : action === 'Reject' ? 'Permintaan ditolak' : 'Perubahan diminta');
         } catch (e) {
             setErr(apiError(e));
+            notify.error('Gagal', apiError(e));
         }
     };
 

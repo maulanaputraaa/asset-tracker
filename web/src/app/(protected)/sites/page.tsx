@@ -3,7 +3,8 @@ import { useQuery } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import api from '@/lib/api';
+import api, { apiError } from '@/lib/api';
+import { notify } from '@/lib/notify';
 import type { Site } from '@/types';
 
 export default function SitesPage() {
@@ -15,9 +16,12 @@ export default function SitesPage() {
     const { register, handleSubmit, reset } = useForm<{ name: string; code: string; address?: string }>();
 
     const onSubmit = async (data: { name: string; code: string; address?: string }) => {
-        await api.post('/sites', data);
-        await refetch();
-        reset();
+        try {
+            await api.post('/sites', data);
+            await refetch();
+            reset();
+            notify.success('Site dibuat');
+        } catch (e) { notify.error('Gagal', apiError(e)); }
     };
 
     return (

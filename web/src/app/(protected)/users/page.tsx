@@ -1,9 +1,13 @@
 'use client';
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { SelectField } from '@/components/ui/select-field';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import api from '@/lib/api';
+import { notify } from '@/lib/notify';
 import { useSites } from '@/hooks/useMasterData';
 import type { Paginated, User } from '@/types';
 
@@ -17,8 +21,10 @@ type UserForm = {
     phone?: string;
 };
 
-const selectClass =
-    'h-9 w-full rounded-md border border-input bg-card px-3 text-sm text-foreground outline-none focus-visible:border-ring';
+const ROLES = ['admin', 'teknisi', 'karyawan'] as const;
+
+const errMsg = (e: unknown) =>
+    (e as { response?: { data?: { message?: string } } })?.response?.data?.message;
 
 export default function UsersPage() {
     const { data: page, isLoading, refetch } = useQuery({
@@ -27,24 +33,42 @@ export default function UsersPage() {
         refetchOnWindowFocus: false,
     });
     const { data: sites = [] } = useSites();
-    const { register, handleSubmit, reset } = useForm<UserForm>({ defaultValues: { role: 'karyawan' } });
+    const { register, control, handleSubmit, reset } = useForm<UserForm>({ defaultValues: { role: 'karyawan' } });
+    const [delUser, setDelUser] = useState<User | null>(null);
+    const [deleting, setDeleting] = useState(false);
 
     const onSubmit = async (d: UserForm) => {
-        await api.post('/users', { ...d, site_id: d.site_id ? Number(d.site_id) : null });
-        await refetch();
-        reset();
+        try {
+            await api.post('/users', { ...d, site_id: d.site_id ? Number(d.site_id) : null });
+            notify.success('Pengguna dibuat');
+            await refetch();
+            reset();
+        } catch (e: unknown) {
+            notify.error('Gagal', errMsg(e) ?? 'Gagal membuat pengguna.');
+        }
     };
 
     const toggleActive = async (u: User) => {
-        await api.patch(`/users/${u.id}`, { is_active: !u.is_active });
-        await refetch();
+        try {
+            await api.patch(`/users/${u.id}`, { is_active: !u.is_active });
+            notify.success(u.is_active ? 'Pengguna dinonaktifkan' : 'Pengguna diaktifkan');
+            await refetch();
+        } catch (e: unknown) {
+            notify.error('Gagal', errMsg(e) ?? 'Gagal mengubah status pengguna.');
+        }
     };
 
-    const remove = async (u: User) => {
-        if (!window.confirm(`Hapus pengguna ${u.name}?`)) return;
+    const remove = async () => {
+        if (!delUser) return;
+        setDeleting(true);
         try {
-            await api.delete(`/users/${u.id}`);
+            await api.delete(`/users/${delUser.id}`);
+            notify.success('Pengguna dihapus');
+            setDelUser(null);
+        } catch (e: unknown) {
+            notify.error('Gagal', errMsg(e) ?? 'Gagal menghapus pengguna.');
         } finally {
+            setDeleting(false);
             await refetch();
         }
     };
@@ -60,15 +84,19 @@ export default function UsersPage() {
                 <Input type="email" placeholder="Email" {...register('email', { required: true })} />
                 <Input type="password" placeholder="Password (min 8)" {...register('password', { required: true })} />
                 <Input type="password" placeholder="Konfirmasi password" {...register('password_confirmation', { required: true })} />
-                <select {...register('role')} className={selectClass}>
-                    <option value="admin">admin</option>
-                    <option value="teknisi">teknisi</option>
-                    <option value="karyawan">karyawan</option>
-                </select>
-                <select {...register('site_id')} className={selectClass}>
-                    <option value="">Tanpa site</option>
-                    {sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                </select>
+                <SelectField
+                    control={control}
+                    name="role"
+                    ariaLabel="Role"
+                    options={ROLES.map((r) => ({ value: r, label: r }))}
+                />
+                <SelectField
+                    control={control}
+                    name="site_id"
+                    ariaLabel="Site"
+                    placeholder="Tanpa site"
+                    options={sites.map((s) => ({ value: String(s.id), label: s.name }))}
+                />
                 <Input placeholder="Telepon (opsional)" {...register('phone')} />
                 <Button type="submit">Buat Pengguna</Button>
             </form>
@@ -89,12 +117,19 @@ export default function UsersPage() {
                                 <Button variant="outline" onClick={() => toggleActive(u)}>
                                     {u.is_active ? 'Nonaktifkan' : 'Aktifkan'}
                                 </Button>
-                                <Button variant="outline" onClick={() => remove(u)}>Hapus</Button>
+                                <Button variant="outline" onClick={() => setDelUser(u)}>Hapus</Button>
                             </div>
                         </div>
                     ))}
                 </div>
             )}
+            <ConfirmDialog
+                open={delUser !== null}
+                title={delUser ? `Hapus pengguna ${delUser.name}?` : 'Hapus pengguna?'}
+                pending={deleting}
+                onOpenChange={(o) => { if (!o) setDelUser(null); }}
+                onConfirm={remove}
+            />
         </div>
     );
 }

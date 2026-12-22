@@ -2,7 +2,8 @@
 import { useForm } from 'react-hook-form';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import api from '@/lib/api';
+import api, { apiError } from '@/lib/api';
+import { notify } from '@/lib/notify';
 import { useCategories, useDepartments, useVendors } from '@/hooks/useMasterData';
 
 export default function CategoriesPage() {
@@ -19,7 +20,10 @@ export default function CategoriesPage() {
             <section className="rounded-lg border bg-card p-4">
                 <h3 className="mb-2 font-semibold">Kategori Aset</h3>
                 <form className="space-y-3" onSubmit={cat.handleSubmit(async (d) => {
-                    await api.post('/categories', d); cat.reset(); await categories.refetch();
+                    try {
+                        await api.post('/categories', d); cat.reset(); await categories.refetch();
+                        notify.success('Kategori disimpan');
+                    } catch (e) { notify.error('Gagal', apiError(e)); }
                 })}>
                     <Input placeholder="Nama kategori" {...cat.register('name', { required: true })} />
                     <Button type="submit">Simpan</Button>
@@ -32,7 +36,10 @@ export default function CategoriesPage() {
             <section className="rounded-lg border bg-card p-4">
                 <h3 className="mb-2 font-semibold">Vendor</h3>
                 <form className="space-y-3" onSubmit={ven.handleSubmit(async (d) => {
-                    await api.post('/vendors', d); ven.reset(); await vendors.refetch();
+                    try {
+                        await api.post('/vendors', d); ven.reset(); await vendors.refetch();
+                        notify.success('Vendor disimpan');
+                    } catch (e) { notify.error('Gagal', apiError(e)); }
                 })}>
                     <Input placeholder="Nama vendor" {...ven.register('name', { required: true })} />
                     <Input placeholder="Kontak" {...ven.register('contact_person')} />
@@ -48,7 +55,10 @@ export default function CategoriesPage() {
             <section className="rounded-lg border bg-card p-4">
                 <h3 className="mb-2 font-semibold">Departemen</h3>
                 <form className="space-y-3" onSubmit={dep.handleSubmit(async (d) => {
-                    await api.post('/departments', d); dep.reset(); await departments.refetch();
+                    try {
+                        await api.post('/departments', d); dep.reset(); await departments.refetch();
+                        notify.success('Departemen disimpan');
+                    } catch (e) { notify.error('Gagal', apiError(e)); }
                 })}>
                     <Input placeholder="Nama departemen" {...dep.register('name', { required: true })} />
                     <Input placeholder="Kode" {...dep.register('code', { required: true })} />

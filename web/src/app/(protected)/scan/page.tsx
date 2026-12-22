@@ -3,7 +3,8 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import api from '@/lib/api';
+import api, { apiError } from '@/lib/api';
+import { notify } from '@/lib/notify';
 import type { AssetListResponse } from '@/types';
 
 // Scan QR via kamera belum ada; halaman ini jalur input manual kode aset / tempel payload QR
@@ -24,6 +25,7 @@ export default function ScanPage() {
         try {
             if (q.startsWith('aets://')) {
                 const res = await api.post<{ id: number }>('/qr/resolve', { payload: q });
+                notify.success('QR dikenali');
                 router.push(`/assets/${res.data.id}`);
                 return;
             }
@@ -33,6 +35,7 @@ export default function ScanPage() {
         } catch (e2: unknown) {
             const m = (e2 as { response?: { data?: { message?: string } } })?.response?.data?.message;
             setErr(m ?? 'Gagal memproses QR.');
+            notify.error('Gagal', apiError(e2));
         } finally {
             setBusy(false);
         }

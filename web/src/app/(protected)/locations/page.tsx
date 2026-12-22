@@ -3,7 +3,8 @@ import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import api from '@/lib/api';
+import api, { apiError } from '@/lib/api';
+import { notify } from '@/lib/notify';
 import { useLocations, useSites } from '@/hooks/useMasterData';
 
 export default function LocationsPage() {
@@ -15,9 +16,12 @@ export default function LocationsPage() {
 
     const onSubmit = async (data: { name: string; code?: string }) => {
         if (!activeSite) return;
-        await api.post('/locations', { ...data, site_id: activeSite });
-        await refetch();
-        reset();
+        try {
+            await api.post('/locations', { ...data, site_id: activeSite });
+            await refetch();
+            reset();
+            notify.success('Lokasi ditambahkan');
+        } catch (e) { notify.error('Gagal', apiError(e)); }
     };
 
     return (

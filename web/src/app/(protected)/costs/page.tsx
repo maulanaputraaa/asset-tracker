@@ -4,7 +4,10 @@ import { useForm } from 'react-hook-form';
 import { useQuery } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { SelectField } from '@/components/ui/select-field';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import api from '@/lib/api';
+import { notify } from '@/lib/notify';
 import { useAssets } from '@/hooks/useAssets';
 import type { Paginated } from '@/types';
 
@@ -29,6 +32,9 @@ type CostForm = {
 
 const fmtIDR = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 });
 
+const errMsg = (e: unknown) =>
+    (e as { response?: { data?: { message?: string } } })?.response?.data?.message;
+
 export default function CostsPage() {
     const { data: page, isLoading, refetch } = useQuery({
         queryKey: ['costs'],
@@ -36,8 +42,12 @@ export default function CostsPage() {
         refetchOnWindowFocus: false,
     });
     const { data: assetsPage } = useAssets({ per_page: 100 });
-    const { register, handleSubmit, reset } = useForm<CostForm>();
+    const { register, control, handleSubmit, reset } = useForm<CostForm>({
+        defaultValues: { category: CATEGORIES[0] },
+    });
     const [err, setErr] = useState<string | null>(null);
+    const [delId, setDelId] = useState<number | null>(null);
+    const [deleting, setDeleting] = useState(false);
 
     const onSubmit = async (d: CostForm) => {
         setErr(null);
@@ -49,19 +59,27 @@ export default function CostsPage() {
                 transaction_date: d.transaction_date,
                 description: d.description || undefined,
             });
+            notify.success('Entri biaya disimpan');
             reset();
             await refetch();
         } catch (e: unknown) {
-            const m = (e as { response?: { data?: { message?: string } } })?.response?.data?.message;
+            const m = errMsg(e);
             setErr(m ?? 'Gagal menyimpan biaya.');
+            notify.error('Gagal', m ?? 'Gagal menyimpan biaya.');
         }
     };
 
-    const remove = async (id: number) => {
-        if (!window.confirm('Hapus entri biaya?')) return;
+    const remove = async () => {
+        if (delId == null) return;
+        setDeleting(true);
         try {
-            await api.delete(`/costs/${id}`);
+            await api.delete(`/costs/${delId}`);
+            notify.success('Entri biaya dihapus');
+            setDelId(null);
+        } catch (e: unknown) {
+            notify.error('Gagal', errMsg(e) ?? 'Gagal menghapus entri biaya.');
         } finally {
+            setDeleting(false);
             await refetch();
         }
     };
@@ -70,16 +88,23 @@ export default function CostsPage() {
         <div className="flex flex-col gap-6">
             <h1 className="text-2xl font-semibold">Biaya Aset</h1>
             <form onSubmit={handleSubmit(onSubmit)} className="grid max-w-2xl grid-cols-1 gap-3 rounded-lg border bg-card p-4 md:grid-cols-2">
-                <select {...register('asset_id', { required: true })} className="h-9 rounded-md border border-input bg-card px-3 text-sm" aria-label="Aset">
-                    <option value="">Aset *</option>
-                    {(assetsPage?.data ?? []).map((a) => (
-                        <option key={a.id} value={a.id}>{a.asset_code} — {a.name}</option>
-                    ))}
-                </select>
-                <select {...register('category', { required: true })} className="h-9 rounded-md border border-input bg-card px-3 text-sm" aria-label="Kategori biaya">
-                    <option value="">Kategori *</option>
-                    {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
-                </select>
+                <SelectField
+                    control={control}
+                    name="asset_id"
+                    ariaLabel="Aset"
+                    placeholder="Aset *"
+                    options={(assetsPage?.data ?? []).map((a) => ({
+                        value: String(a.id),
+                        label: `${a.asset_code} — ${a.name}`,
+                    }))}
+                />
+                <SelectField
+                    control={control}
+                    name="category"
+                    ariaLabel="Kategori biaya"
+                    placeholder="Kategori *"
+                    options={CATEGORIES.map((c) => ({ value: c, label: c }))}
+                />
                 <Input type="number" min="0" step="0.01" placeholder="Jumlah (IDR) *" {...register('amount', { required: true })} />
                 <Input type="date" aria-label="Tanggal transaksi" {...register('transaction_date', { required: true })} />
                 <Input placeholder="Keterangan" {...register('description')} />
@@ -98,12 +123,19 @@ export default function CostsPage() {
                             </div>
                             <div className="flex items-center gap-3">
                                 <span className="font-medium">{fmtIDR.format(c.amount)}</span>
-                                <Button variant="outline" onClick={() => remove(c.id)}>Hapus</Button>
+                                <Button variant="outline" onClick={() => setDelId(c.id)}>Hapus</Button>
                             </div>
                         </div>
                     ))}
                 </div>
             )}
+            <ConfirmDialog
+                open={delId !== null}
+                title="Hapus entri biaya?"
+                pending={deleting}
+                onOpenChange={(o) => { if (!o) setDelId(null); }}
+                onConfirm={remove}
+            />
         </div>
     );
 }

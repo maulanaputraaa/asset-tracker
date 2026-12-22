@@ -4,6 +4,9 @@ import { useForm } from 'react-hook-form';
 import { useQuery } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { SelectField } from '@/components/ui/select-field';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { notify } from '@/lib/notify';
 import api from '@/lib/api';
 import { useAssets } from '@/hooks/useAssets';
 
@@ -25,8 +28,10 @@ export default function SchedulesPage() {
         refetchOnWindowFocus: false,
     });
     const { data: assetsPage } = useAssets({ per_page: 100 });
-    const { register, handleSubmit, reset } = useForm<ScheduleForm>();
+    const { control, register, handleSubmit, reset } = useForm<ScheduleForm>();
     const [err, setErr] = useState<string | null>(null);
+    const [deleteId, setDeleteId] = useState<number | null>(null);
+    const [deleting, setDeleting] = useState(false);
 
     const onSubmit = async (d: ScheduleForm) => {
         setErr(null);
@@ -36,19 +41,28 @@ export default function SchedulesPage() {
                 interval_days: Number(d.interval_days),
                 asset_id: d.asset_id ? Number(d.asset_id) : undefined,
             });
+            notify.success('Jadwal disimpan');
             reset();
             await refetch();
         } catch (e: unknown) {
             const m = (e as { response?: { data?: { message?: string } } })?.response?.data?.message;
             setErr(m ?? 'Gagal menyimpan jadwal.');
+            notify.error('Gagal', m ?? 'Gagal menyimpan jadwal.');
         }
     };
 
-    const remove = async (id: number) => {
-        if (!window.confirm('Hapus jadwal maintenance?')) return;
+    const doRemove = async () => {
+        if (deleteId == null) return;
+        setDeleting(true);
         try {
-            await api.delete(`/schedules/${id}`);
+            await api.delete(`/schedules/${deleteId}`);
+            notify.success('Jadwal dihapus');
+        } catch (e: unknown) {
+            const m = (e as { response?: { data?: { message?: string } } })?.response?.data?.message;
+            notify.error('Gagal', m ?? 'Gagal menghapus jadwal.');
         } finally {
+            setDeleting(false);
+            setDeleteId(null);
             await refetch();
         }
     };
@@ -59,12 +73,13 @@ export default function SchedulesPage() {
             <form onSubmit={handleSubmit(onSubmit)} className="grid max-w-2xl grid-cols-1 gap-3 rounded-lg border bg-card p-4 md:grid-cols-3">
                 <Input placeholder="Nama jadwal *" {...register('name', { required: true })} />
                 <Input type="number" min="1" placeholder="Interval (hari) *" {...register('interval_days', { required: true })} />
-                <select {...register('asset_id')} className="h-9 rounded-md border border-input bg-card px-3 text-sm" aria-label="Aset">
-                    <option value="">Aset (opsional)</option>
-                    {(assetsPage?.data ?? []).map((a) => (
-                        <option key={a.id} value={a.id}>{a.asset_code} — {a.name}</option>
-                    ))}
-                </select>
+                <SelectField
+                    control={control}
+                    name="asset_id"
+                    options={(assetsPage?.data ?? []).map((a) => ({ value: String(a.id), label: `${a.asset_code} — ${a.name}` }))}
+                    placeholder="Aset (opsional)"
+                    ariaLabel="Aset"
+                />
                 <div className="md:col-span-3"><Button type="submit">Simpan</Button></div>
                 {err && <p className="text-sm text-destructive md:col-span-3">{err}</p>}
             </form>
@@ -82,11 +97,20 @@ export default function SchedulesPage() {
                                     {s.is_active ? '' : ' · nonaktif'}
                                 </p>
                             </div>
-                            <Button variant="outline" onClick={() => remove(s.id)}>Hapus</Button>
+                            <Button variant="outline" onClick={() => setDeleteId(s.id)}>Hapus</Button>
                         </div>
                     ))}
                 </div>
             )}
+
+            <ConfirmDialog
+                open={deleteId != null}
+                onOpenChange={(o) => { if (!o) setDeleteId(null); }}
+                title="Hapus jadwal maintenance?"
+                confirmLabel="Hapus"
+                pending={deleting}
+                onConfirm={doRemove}
+            />
         </div>
     );
 }

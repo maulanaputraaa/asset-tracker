@@ -4,7 +4,10 @@ import { useForm } from 'react-hook-form';
 import { useQuery } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { SelectField } from '@/components/ui/select-field';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import api from '@/lib/api';
+import { notify } from '@/lib/notify';
 import { useSites } from '@/hooks/useMasterData';
 
 interface Budget {
@@ -26,6 +29,9 @@ type BudgetForm = {
 
 const fmtIDR = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 });
 
+const errMsg = (e: unknown) =>
+    (e as { response?: { data?: { message?: string } } })?.response?.data?.message;
+
 export default function BudgetsPage() {
     const { data: budgets = [], isLoading, refetch } = useQuery({
         queryKey: ['budgets'],
@@ -33,8 +39,10 @@ export default function BudgetsPage() {
         refetchOnWindowFocus: false,
     });
     const { data: sites = [] } = useSites();
-    const { register, handleSubmit, reset } = useForm<BudgetForm>();
+    const { register, control, handleSubmit, reset } = useForm<BudgetForm>();
     const [err, setErr] = useState<string | null>(null);
+    const [delId, setDelId] = useState<number | null>(null);
+    const [deleting, setDeleting] = useState(false);
 
     const onSubmit = async (d: BudgetForm) => {
         setErr(null);
@@ -46,19 +54,27 @@ export default function BudgetsPage() {
                 end_date: d.end_date,
                 site_id: d.site_id ? Number(d.site_id) : undefined,
             });
+            notify.success('Anggaran disimpan');
             reset();
             await refetch();
         } catch (e: unknown) {
-            const m = (e as { response?: { data?: { message?: string } } })?.response?.data?.message;
+            const m = errMsg(e);
             setErr(m ?? 'Gagal menyimpan anggaran.');
+            notify.error('Gagal', m ?? 'Gagal menyimpan anggaran.');
         }
     };
 
-    const remove = async (id: number) => {
-        if (!window.confirm('Hapus anggaran?')) return;
+    const remove = async () => {
+        if (delId == null) return;
+        setDeleting(true);
         try {
-            await api.delete(`/budgets/${id}`);
+            await api.delete(`/budgets/${delId}`);
+            notify.success('Anggaran dihapus');
+            setDelId(null);
+        } catch (e: unknown) {
+            notify.error('Gagal', errMsg(e) ?? 'Gagal menghapus anggaran.');
         } finally {
+            setDeleting(false);
             await refetch();
         }
     };
@@ -71,10 +87,13 @@ export default function BudgetsPage() {
                 <Input type="number" min="0" step="0.01" placeholder="Alokasi (IDR) *" {...register('allocated_amount', { required: true })} />
                 <Input type="date" aria-label="Mulai" {...register('start_date', { required: true })} />
                 <Input type="date" aria-label="Selesai" {...register('end_date', { required: true })} />
-                <select {...register('site_id')} className="h-9 rounded-md border border-input bg-card px-3 text-sm" aria-label="Site">
-                    <option value="">Semua site</option>
-                    {sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                </select>
+                <SelectField
+                    control={control}
+                    name="site_id"
+                    ariaLabel="Site"
+                    placeholder="Semua site"
+                    options={sites.map((s) => ({ value: String(s.id), label: s.name }))}
+                />
                 <div className="flex items-end"><Button type="submit">Simpan</Button></div>
                 {err && <p className="text-sm text-destructive md:col-span-2">{err}</p>}
             </form>
@@ -92,12 +111,19 @@ export default function BudgetsPage() {
                             </div>
                             <div className="flex items-center gap-3">
                                 <span className="font-medium">{fmtIDR.format(b.allocated_amount)}</span>
-                                <Button variant="outline" onClick={() => remove(b.id)}>Hapus</Button>
+                                <Button variant="outline" onClick={() => setDelId(b.id)}>Hapus</Button>
                             </div>
                         </div>
                     ))}
                 </div>
             )}
+            <ConfirmDialog
+                open={delId !== null}
+                title="Hapus anggaran?"
+                pending={deleting}
+                onOpenChange={(o) => { if (!o) setDelId(null); }}
+                onConfirm={remove}
+            />
         </div>
     );
 }

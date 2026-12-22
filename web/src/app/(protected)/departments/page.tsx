@@ -2,7 +2,8 @@
 import { useForm } from 'react-hook-form';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import api from '@/lib/api';
+import api, { apiError } from '@/lib/api';
+import { notify } from '@/lib/notify';
 import { useDepartments } from '@/hooks/useMasterData';
 
 export default function DepartmentsPage() {
@@ -10,9 +11,12 @@ export default function DepartmentsPage() {
     const { register, handleSubmit, reset } = useForm<{ name: string; code: string }>();
 
     const onSubmit = async (data: { name: string; code: string }) => {
-        await api.post('/departments', data);
-        await refetch();
-        reset();
+        try {
+            await api.post('/departments', data);
+            await refetch();
+            reset();
+            notify.success('Departemen disimpan');
+        } catch (e) { notify.error('Gagal', apiError(e)); }
     };
 
     return (

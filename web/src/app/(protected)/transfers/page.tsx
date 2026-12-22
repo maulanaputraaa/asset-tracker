@@ -3,6 +3,8 @@ import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { SelectField } from '@/components/ui/select-field';
+import { notify } from '@/lib/notify';
 import { apiError } from '@/lib/api';
 import { useAssets } from '@/hooks/useAssets';
 import { useSites, useLocations } from '@/hooks/useMasterData';
@@ -19,9 +21,6 @@ type TransferForm = {
     reason?: string;
 };
 
-const selectClass =
-    'h-9 w-full rounded-md border border-input bg-card px-3 text-sm text-foreground outline-none focus-visible:border-ring';
-
 export default function TransfersPage() {
     const { data: page, isLoading } = useTransfers({});
     const { data: sites = [] } = useSites();
@@ -30,27 +29,35 @@ export default function TransfersPage() {
     const updateMut = useUpdateTransfer();
     const dispatchMut = useDispatchTransfer();
     const receiveMut = useReceiveTransfer();
-    const { register, handleSubmit, reset, watch } = useForm<TransferForm>();
+    const { register, handleSubmit, reset, watch, control } = useForm<TransferForm>();
     const [err, setErr] = useState<string | null>(null);
     const toSiteId = watch('to_site_id');
     const { data: destLocations = [] } = useLocations(toSiteId ? Number(toSiteId) : undefined);
 
-    const run = async (p: Promise<unknown>) => {
+    const run = async (p: Promise<unknown>, ok = 'Berhasil') => {
         setErr(null);
         try {
             await p;
+            notify.success(ok);
         } catch (e) {
             setErr(apiError(e));
+            notify.error('Gagal', apiError(e));
         }
     };
 
-    const onSubmit = (d: TransferForm) => run(createMut.mutateAsync({
-        asset_ids: [Number(d.asset_id)],
-        from_site_id: Number(d.from_site_id),
-        to_site_id: Number(d.to_site_id),
-        to_location_id: d.to_location_id ? Number(d.to_location_id) : undefined,
-        reason: d.reason ?? '',
-    }).then(() => reset()));
+    const onSubmit = (d: TransferForm) => {
+        if (!d.asset_id || !d.from_site_id || !d.to_site_id) {
+            setErr('Aset dan site asal/tujuan wajib dipilih.');
+            return;
+        }
+        void run(createMut.mutateAsync({
+            asset_ids: [Number(d.asset_id)],
+            from_site_id: Number(d.from_site_id),
+            to_site_id: Number(d.to_site_id),
+            to_location_id: d.to_location_id ? Number(d.to_location_id) : undefined,
+            reason: d.reason ?? '',
+        }).then(() => reset()), 'Transfer tersimpan');
+    };
 
     const transfers = page?.data ?? [];
 
@@ -59,24 +66,34 @@ export default function TransfersPage() {
             <h1 className="text-2xl font-semibold">Transfer Aset</h1>
 
             <form onSubmit={handleSubmit(onSubmit)} className="max-w-md space-y-3 rounded-lg border bg-card p-4">
-                <select {...register('asset_id', { required: true })} className={selectClass}>
-                    <option value="">Pilih aset</option>
-                    {(assetsPage?.data ?? []).map((a) => (
-                        <option key={a.id} value={a.id}>{a.asset_code} — {a.name}</option>
-                    ))}
-                </select>
-                <select {...register('from_site_id', { required: true })} className={selectClass}>
-                    <option value="">Site asal</option>
-                    {sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                </select>
-                <select {...register('to_site_id', { required: true })} className={selectClass}>
-                    <option value="">Site tujuan</option>
-                    {sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                </select>
-                <select {...register('to_location_id')} className={selectClass} aria-label="Lokasi tujuan">
-                    <option value="">Lokasi tujuan (opsional)</option>
-                    {destLocations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-                </select>
+                <SelectField
+                    control={control}
+                    name="asset_id"
+                    options={(assetsPage?.data ?? []).map((a) => ({ value: String(a.id), label: `${a.asset_code} — ${a.name}` }))}
+                    placeholder="Pilih aset"
+                    ariaLabel="Aset"
+                />
+                <SelectField
+                    control={control}
+                    name="from_site_id"
+                    options={sites.map((s) => ({ value: String(s.id), label: s.name }))}
+                    placeholder="Site asal"
+                    ariaLabel="Site asal"
+                />
+                <SelectField
+                    control={control}
+                    name="to_site_id"
+                    options={sites.map((s) => ({ value: String(s.id), label: s.name }))}
+                    placeholder="Site tujuan"
+                    ariaLabel="Site tujuan"
+                />
+                <SelectField
+                    control={control}
+                    name="to_location_id"
+                    options={destLocations.map((l) => ({ value: String(l.id), label: l.name }))}
+                    placeholder="Lokasi tujuan (opsional)"
+                    ariaLabel="Lokasi tujuan"
+                />
                 <Input placeholder="Alasan transfer" {...register('reason')} />
                 <Button type="submit" disabled={createMut.isPending}>Buat Draft</Button>
                 {err && <p className="text-sm text-destructive">{err}</p>}
@@ -95,13 +112,13 @@ export default function TransfersPage() {
                             <p className="mt-1 text-xs text-muted-foreground">{t.reason || '-'}</p>
                             <div className="mt-2 flex gap-2">
                                 {t.status === 'Draft' && (
-                                    <Button variant="outline" onClick={() => run(updateMut.mutateAsync({ id: t.id, status: 'Approved' }))}>Setujui</Button>
+                                    <Button variant="outline" onClick={() => run(updateMut.mutateAsync({ id: t.id, status: 'Approved' }), 'Transfer disetujui')}>Setujui</Button>
                                 )}
                                 {t.status === 'Approved' && (
-                                    <Button variant="outline" onClick={() => run(dispatchMut.mutateAsync(t.id))}>Dispatch</Button>
+                                    <Button variant="outline" onClick={() => run(dispatchMut.mutateAsync(t.id), 'Transfer dikirim')}>Dispatch</Button>
                                 )}
                                 {t.status === 'In Transit' && (
-                                    <Button variant="outline" onClick={() => run(receiveMut.mutateAsync(t.id))}>Receive</Button>
+                                    <Button variant="outline" onClick={() => run(receiveMut.mutateAsync(t.id), 'Transfer diterima')}>Receive</Button>
                                 )}
                             </div>
                         </div>

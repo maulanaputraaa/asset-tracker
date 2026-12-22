@@ -2,6 +2,8 @@
 import { useForm } from 'react-hook-form';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { SelectField } from '@/components/ui/select-field';
+import { notify } from '@/lib/notify';
 import { useAssets } from '@/hooks/useAssets';
 import { useAuthStore } from '@/stores/authStore';
 import { useState } from 'react';
@@ -21,8 +23,8 @@ type WorkOrderForm = {
     technician_id?: string;
 };
 
-const selectClass =
-    'h-9 w-full rounded-md border border-input bg-card px-3 text-sm text-foreground outline-none focus-visible:border-ring';
+const WO_TYPES = ['Preventive', 'Corrective', 'Inspection'] as const;
+const WO_PRIORITIES = ['low', 'medium', 'high', 'urgent'] as const;
 
 export default function WorkOrdersPage() {
     const { data: page, isLoading } = useWorkOrders({});
@@ -41,11 +43,13 @@ export default function WorkOrdersPage() {
                 actual_cost: Number(actual[id]?.cost) || undefined,
                 actual_hours: Number(actual[id]?.hours) || undefined,
             });
+            notify.success('Work order selesai');
         } catch (e) {
             setErr(apiError(e));
+            notify.error('Gagal', apiError(e));
         }
     };
-    const { register, handleSubmit, reset } = useForm<WorkOrderForm>({
+    const { register, handleSubmit, reset, control } = useForm<WorkOrderForm>({
         defaultValues: { type: 'Preventive', priority: 'medium' },
     });
     // API menolak karyawan (403); UI ikut sembunyikan aksi tulis
@@ -61,15 +65,26 @@ export default function WorkOrdersPage() {
     const technicians = usersPage?.data ?? [];
 
     const onSubmit = async (d: WorkOrderForm) => {
-        await createMut.mutateAsync({
-            asset_id: Number(d.asset_id),
-            type: d.type,
-            title: d.title,
-            priority: d.priority,
-            due_date: d.due_date || undefined,
-            technician_id: d.technician_id ? Number(d.technician_id) : undefined,
-        });
-        reset();
+        if (!d.asset_id) {
+            setErr('Aset wajib dipilih.');
+            return;
+        }
+        setErr(null);
+        try {
+            await createMut.mutateAsync({
+                asset_id: Number(d.asset_id),
+                type: d.type,
+                title: d.title,
+                priority: d.priority,
+                due_date: d.due_date || undefined,
+                technician_id: d.technician_id ? Number(d.technician_id) : undefined,
+            });
+            reset();
+            notify.success('Work order tersimpan');
+        } catch (e) {
+            setErr(apiError(e));
+            notify.error('Gagal', apiError(e));
+        }
     };
 
     const works = page?.data ?? [];
@@ -81,28 +96,33 @@ export default function WorkOrdersPage() {
 
             {canEdit && (
             <form onSubmit={handleSubmit(onSubmit)} className="max-w-md space-y-3 rounded-lg border bg-card p-4">
-                <select {...register('asset_id', { required: true })} className={selectClass} aria-label="Aset">
-                    <option value="">Pilih aset</option>
-                    {(assetsPage?.data ?? []).map((a) => (
-                        <option key={a.id} value={a.id}>{a.asset_code} — {a.name}</option>
-                    ))}
-                </select>
-                <select {...register('type')} className={selectClass}>
-                    <option value="Preventive">Preventive</option>
-                    <option value="Corrective">Corrective</option>
-                    <option value="Inspection">Inspection</option>
-                </select>
-                <select {...register('technician_id')} className={selectClass} aria-label="Teknisi">
-                    <option value="">Teknisi (opsional)</option>
-                    {technicians.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
-                </select>
+                <SelectField
+                    control={control}
+                    name="asset_id"
+                    options={(assetsPage?.data ?? []).map((a) => ({ value: String(a.id), label: `${a.asset_code} — ${a.name}` }))}
+                    placeholder="Pilih aset"
+                    ariaLabel="Aset"
+                />
+                <SelectField
+                    control={control}
+                    name="type"
+                    options={WO_TYPES.map((t) => ({ value: t, label: t }))}
+                    ariaLabel="Tipe"
+                />
+                <SelectField
+                    control={control}
+                    name="technician_id"
+                    options={technicians.map((u) => ({ value: String(u.id), label: u.name }))}
+                    placeholder="Teknisi (opsional)"
+                    ariaLabel="Teknisi"
+                />
                 <Input placeholder="Judul" {...register('title', { required: true })} />
-                <select {...register('priority')} className={selectClass}>
-                    <option value="low">low</option>
-                    <option value="medium">medium</option>
-                    <option value="high">high</option>
-                    <option value="urgent">urgent</option>
-                </select>
+                <SelectField
+                    control={control}
+                    name="priority"
+                    options={WO_PRIORITIES.map((p) => ({ value: p, label: p }))}
+                    ariaLabel="Prioritas"
+                />
                 <Input type="date" {...register('due_date')} />
                 <Button type="submit" disabled={createMut.isPending}>Buat</Button>
             </form>
@@ -120,10 +140,16 @@ export default function WorkOrdersPage() {
                             {w.due_date && <p className="text-xs">Due: {w.due_date}</p>}
                             {canEdit && <div className="mt-2 flex gap-2">
                                 {w.status === 'Open' && (
-                                    <Button variant="outline" onClick={() => updateMut.mutate({ id: w.id, status: 'Assigned' })}>Assign</Button>
+                                    <Button variant="outline" onClick={() => updateMut.mutate({ id: w.id, status: 'Assigned' }, {
+                                        onSuccess: () => notify.success('Work order di-assign'),
+                                        onError: (e) => notify.error('Gagal', apiError(e)),
+                                    })}>Assign</Button>
                                 )}
                                 {w.status === 'Assigned' && (
-                                    <Button variant="outline" onClick={() => startMut.mutate(w.id)}>Mulai</Button>
+                                    <Button variant="outline" onClick={() => startMut.mutate(w.id, {
+                                        onSuccess: () => notify.success('Work order dimulai'),
+                                        onError: (e) => notify.error('Gagal', apiError(e)),
+                                    })}>Mulai</Button>
                                 )}
                                 {w.status === 'In Progress' && (
                                     <>

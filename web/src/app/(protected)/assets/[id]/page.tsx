@@ -8,6 +8,8 @@ import {
     useCheckOutAsset, useCheckInAsset, fetchAssetLabel,
 } from '@/hooks/useAssets';
 import type { AssetDetail, QrResponse } from '@/types';
+import { apiError } from '@/lib/api';
+import { notify } from '@/lib/notify';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -91,18 +93,24 @@ export default function AssetDetailPage() {
     }
 
     const handleGenerateQr = async () => {
-        const res = await qrMutation.mutateAsync();
-        setQr(res);
+        setActionErr(null);
+        try {
+            const res = await qrMutation.mutateAsync();
+            setQr(res);
+            notify.success('QR berhasil dibuat');
+        } catch (e) { notify.error('Gagal', apiError(e)); }
     };
 
     // Aksi aset: error dari API ditampilkan, bukan ditelan
-    const runAction = async (fn: () => Promise<unknown>) => {
+    const runAction = async (fn: () => Promise<unknown>, ok?: string) => {
         setActionErr(null);
         try {
             await fn();
+            if (ok) notify.success(ok);
         } catch (e: unknown) {
             const m = (e as { response?: { data?: { message?: string } } })?.response?.data?.message;
             setActionErr(m ?? 'Aksi gagal.');
+            notify.error('Gagal', apiError(e));
         }
     };
 
@@ -115,12 +123,12 @@ export default function AssetDetailPage() {
             a.download = `${asset.asset_code}-label.pdf`;
             a.click();
             URL.revokeObjectURL(url);
-        });
+        }, 'Label dicetak');
 
     const handleCheckOut = () => {
         const due = window.prompt('Tanggal kembali (YYYY-MM-DD):');
         if (!due) return;
-        runAction(() => checkOutMut.mutateAsync(due));
+        runAction(() => checkOutMut.mutateAsync(due), 'Aset check-out');
     };
 
     return (
@@ -137,7 +145,7 @@ export default function AssetDetailPage() {
                     </Button>
                     <Button variant="outline" onClick={handleLabel}>Cetak Label</Button>
                     <Button variant="outline" onClick={handleCheckOut} disabled={checkOutMut.isPending}>Check-out</Button>
-                    <Button variant="outline" onClick={() => runAction(() => checkInMut.mutateAsync())} disabled={checkInMut.isPending}>Check-in</Button>
+                    <Button variant="outline" onClick={() => runAction(() => checkInMut.mutateAsync(), 'Aset check-in')} disabled={checkInMut.isPending}>Check-in</Button>
                     <Link href="/assets">
                         <Button variant="ghost">Kembali</Button>
                     </Link>

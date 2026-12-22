@@ -1,8 +1,11 @@
 'use client';
+import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import api from '@/lib/api';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import api, { apiError } from '@/lib/api';
+import { notify } from '@/lib/notify';
 import { useVendors } from '@/hooks/useMasterData';
 
 type VendorForm = {
@@ -16,19 +19,32 @@ type VendorForm = {
 export default function VendorsPage() {
     const { data: vendors = [], isLoading, refetch } = useVendors();
     const { register, handleSubmit, reset } = useForm<VendorForm>();
+    const [delId, setDelId] = useState<number | null>(null);
+    const [deleting, setDeleting] = useState(false);
 
     const onSubmit = async (d: VendorForm) => {
-        await api.post('/vendors', d);
-        await refetch();
-        reset();
+        try {
+            await api.post('/vendors', d);
+            await refetch();
+            reset();
+            notify.success('Vendor tersimpan');
+        } catch (e) {
+            notify.error('Gagal', apiError(e));
+        }
     };
 
-    const remove = async (id: number) => {
-        if (!window.confirm('Hapus vendor?')) return;
+    const confirmRemove = async () => {
+        if (delId == null) return;
+        setDeleting(true);
         try {
-            await api.delete(`/vendors/${id}`);
+            await api.delete(`/vendors/${delId}`);
+            notify.success('Vendor dihapus');
+        } catch (e) {
+            notify.error('Gagal', apiError(e));
         } finally {
             await refetch();
+            setDeleting(false);
+            setDelId(null);
         }
     };
 
@@ -53,11 +69,19 @@ export default function VendorsPage() {
                             {v.contact_person && <p className="text-xs text-muted-foreground">Kontak: {v.contact_person}</p>}
                             {v.phone && <p className="text-xs text-muted-foreground">{v.phone}</p>}
                             {v.email && <p className="text-xs text-muted-foreground">{v.email}</p>}
-                            <Button variant="outline" className="mt-2" onClick={() => remove(v.id)}>Hapus</Button>
+                            <Button variant="outline" className="mt-2" onClick={() => setDelId(v.id)}>Hapus</Button>
                         </div>
                     ))}
                 </div>
             )}
+            <ConfirmDialog
+                open={delId != null}
+                title="Hapus vendor?"
+                confirmLabel="Hapus"
+                pending={deleting}
+                onConfirm={confirmRemove}
+                onOpenChange={(o) => { if (!o) setDelId(null); }}
+            />
         </div>
     );
 }

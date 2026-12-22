@@ -7,15 +7,13 @@ import { useCategories, useSites } from '@/hooks/useMasterData';
 import { AssetTable } from '@/components/assets/AssetTable';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { SelectBox, SelectField } from '@/components/ui/select-field';
+import { notify } from '@/lib/notify';
 import { useAuthStore } from '@/stores/authStore';
 import {
     ASSET_STATUSES,
     type AssetFilters,
 } from '@/types';
-
-// Styling select native biar konsisten dgn Input
-const selectClass =
-    'h-9 rounded-md border border-input bg-card px-3 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50';
 
 type AssetForm = {
     name: string;
@@ -31,11 +29,15 @@ function CreateAssetForm({ onDone }: { onDone: () => void }) {
     const { data: categories = [] } = useCategories();
     const { data: sites = [] } = useSites();
     const createMut = useCreateAsset();
-    const { register, handleSubmit, reset } = useForm<AssetForm>();
+    const { register, handleSubmit, reset, control } = useForm<AssetForm>();
     const [err, setErr] = useState<string | null>(null);
 
     const onSubmit = async (d: AssetForm) => {
         setErr(null);
+        if (!d.category_id || !d.site_id) {
+            setErr('Kategori dan site wajib dipilih.');
+            return;
+        }
         try {
             await createMut.mutateAsync({
                 name: d.name,
@@ -47,24 +49,32 @@ function CreateAssetForm({ onDone }: { onDone: () => void }) {
                 purchase_date: d.purchase_date || undefined,
             });
             reset();
+            notify.success('Aset tersimpan');
             onDone();
         } catch (e: unknown) {
             const m = (e as { response?: { data?: { message?: string } } })?.response?.data?.message;
             setErr(m ?? 'Gagal menyimpan aset.');
+            notify.error('Gagal', m ?? 'Gagal menyimpan aset.');
         }
     };
 
     return (
         <form onSubmit={handleSubmit(onSubmit)} className="grid grid-cols-1 gap-3 rounded-lg border bg-card p-4 md:grid-cols-3">
             <Input placeholder="Nama aset *" {...register('name', { required: true })} />
-            <select className={selectClass} {...register('category_id', { required: true })} aria-label="Kategori">
-                <option value="">Kategori *</option>
-                {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
-            <select className={selectClass} {...register('site_id', { required: true })} aria-label="Site">
-                <option value="">Site *</option>
-                {sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-            </select>
+            <SelectField
+                control={control}
+                name="category_id"
+                options={categories.map((c) => ({ value: String(c.id), label: c.name }))}
+                placeholder="Kategori *"
+                ariaLabel="Kategori"
+            />
+            <SelectField
+                control={control}
+                name="site_id"
+                options={sites.map((s) => ({ value: String(s.id), label: s.name }))}
+                placeholder="Site *"
+                ariaLabel="Site"
+            />
             <Input placeholder="Merek" {...register('brand')} />
             <Input placeholder="Serial number" {...register('serial_number')} />
             <Input type="number" min="0" step="0.01" placeholder="Harga perolehan" {...register('purchase_cost')} />
@@ -127,39 +137,27 @@ export default function AssetsPage() {
                     onChange={(e) => setSearchInput(e.target.value)}
                     aria-label="Pencarian aset"
                 />
-                <select
-                    className={selectClass}
+                <SelectBox
                     value={filters.status ?? ''}
-                    onChange={(e) => set({ status: (e.target.value || undefined) as AssetFilters['status'] })}
-                    aria-label="Filter status"
-                >
-                    <option value="">Semua status</option>
-                    {ASSET_STATUSES.map((s) => (
-                        <option key={s} value={s}>{s}</option>
-                    ))}
-                </select>
-                <select
-                    className={selectClass}
-                    value={filters.category_id ?? ''}
-                    onChange={(e) => set({ category_id: e.target.value ? Number(e.target.value) : undefined })}
-                    aria-label="Filter kategori"
-                >
-                    <option value="">Semua kategori</option>
-                    {(categories.data ?? []).map((c) => (
-                        <option key={c.id} value={c.id}>{c.name}</option>
-                    ))}
-                </select>
-                <select
-                    className={selectClass}
-                    value={filters.site_id ?? ''}
-                    onChange={(e) => set({ site_id: e.target.value ? Number(e.target.value) : undefined })}
-                    aria-label="Filter site"
-                >
-                    <option value="">Semua site</option>
-                    {(sites.data ?? []).map((s) => (
-                        <option key={s.id} value={s.id}>{s.name}</option>
-                    ))}
-                </select>
+                    onChange={(v) => set({ status: (v || undefined) as AssetFilters['status'] })}
+                    options={ASSET_STATUSES.map((s) => ({ value: s, label: s }))}
+                    placeholder="Semua status"
+                    ariaLabel="Filter status"
+                />
+                <SelectBox
+                    value={filters.category_id != null ? String(filters.category_id) : ''}
+                    onChange={(v) => set({ category_id: v ? Number(v) : undefined })}
+                    options={(categories.data ?? []).map((c) => ({ value: String(c.id), label: c.name }))}
+                    placeholder="Semua kategori"
+                    ariaLabel="Filter kategori"
+                />
+                <SelectBox
+                    value={filters.site_id != null ? String(filters.site_id) : ''}
+                    onChange={(v) => set({ site_id: v ? Number(v) : undefined })}
+                    options={(sites.data ?? []).map((s) => ({ value: String(s.id), label: s.name }))}
+                    placeholder="Semua site"
+                    ariaLabel="Filter site"
+                />
             </div>
 
             {/* Tabel */}

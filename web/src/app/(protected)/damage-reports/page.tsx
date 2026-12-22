@@ -4,6 +4,8 @@ import { useQuery } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { SelectBox, SelectField } from '@/components/ui/select-field';
+import { notify } from '@/lib/notify';
 import api, { apiError } from '@/lib/api';
 import { useAssets } from '@/hooks/useAssets';
 import { useDamageReports, useCreateDamageReport, useUpdateDamageReport } from '@/hooks/useDamageReports';
@@ -25,15 +27,20 @@ export default function DamageReportsPage() {
     const technicians = usersPage?.data ?? [];
     const createMut = useCreateDamageReport();
     const updateMut = useUpdateDamageReport();
-    const { register, handleSubmit, reset } = useForm<DamageForm>();
+    const { control, register, handleSubmit, reset } = useForm<DamageForm>();
 
     const onSubmit = async (d: DamageForm) => {
-        await createMut.mutateAsync({
-            asset_id: Number(d.asset_id),
-            complaint: d.complaint,
-            photo: d.photo?.[0],
-        });
-        reset();
+        try {
+            await createMut.mutateAsync({
+                asset_id: Number(d.asset_id),
+                complaint: d.complaint,
+                photo: d.photo?.[0],
+            });
+            notify.success('Laporan kerusakan disimpan');
+            reset();
+        } catch (e) {
+            notify.error('Gagal', apiError(e));
+        }
     };
 
     const [techFor, setTechFor] = useState<Record<number, string>>({});
@@ -42,8 +49,10 @@ export default function DamageReportsPage() {
         setErr(null);
         try {
             await updateMut.mutateAsync({ id, status, technician_id });
+            notify.success('Status laporan diperbarui');
         } catch (e) {
             setErr(apiError(e));
+            notify.error('Gagal', apiError(e));
         }
     };
 
@@ -54,12 +63,13 @@ export default function DamageReportsPage() {
             <h1 className="text-2xl font-semibold">Laporan Kerusakan</h1>
 
             <form onSubmit={handleSubmit(onSubmit)} className="max-w-md space-y-3 rounded-lg border bg-card p-4">
-                <select {...register('asset_id', { required: true })} className="h-9 w-full rounded-md border border-input bg-card px-3 text-sm">
-                    <option value="">Pilih aset</option>
-                    {(assetsPage?.data ?? []).map((a) => (
-                        <option key={a.id} value={a.id}>{a.asset_code} — {a.name}</option>
-                    ))}
-                </select>
+                <SelectField
+                    control={control}
+                    name="asset_id"
+                    options={(assetsPage?.data ?? []).map((a) => ({ value: String(a.id), label: `${a.asset_code} — ${a.name}` }))}
+                    placeholder="Pilih aset"
+                    ariaLabel="Aset"
+                />
                 <Input placeholder="Keluhan kerusakan" {...register('complaint', { required: true })} />
                 <Input type="file" accept="image/*" {...register('photo')} />
                 <Button type="submit" disabled={createMut.isPending}>Simpan</Button>
@@ -82,15 +92,14 @@ export default function DamageReportsPage() {
                             <div className="mt-2 flex gap-2">
                                 {r.status === 'Pending' && (
                                     <>
-                                        <select
-                                            aria-label={`Teknisi untuk laporan ${r.id}`}
+                                        <SelectBox
+                                            ariaLabel={`Teknisi untuk laporan ${r.id}`}
+                                            placeholder="Teknisi (opsional)"
                                             value={techFor[r.id] ?? ''}
-                                            onChange={(e) => setTechFor((t) => ({ ...t, [r.id]: e.target.value }))}
-                                            className="h-8 rounded-lg border border-input bg-transparent px-2 text-sm"
-                                        >
-                                            <option value="">Teknisi (opsional)</option>
-                                            {technicians.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
-                                        </select>
+                                            onChange={(v) => setTechFor((t) => ({ ...t, [r.id]: v }))}
+                                            options={technicians.map((u) => ({ value: String(u.id), label: u.name }))}
+                                            className="h-8 rounded-lg px-2"
+                                        />
                                         <Button variant="outline" onClick={() => update(r.id, 'Triage', Number(techFor[r.id]) || undefined)}>
                                             Triage → Work Order
                                         </Button>
