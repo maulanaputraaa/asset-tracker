@@ -8,6 +8,7 @@ import { SelectField } from '@/components/ui/select-field';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { notify } from '@/lib/notify';
 import api, { apiError } from '@/lib/api';
+import { opnameProgress } from '@/lib/opname';
 import { useAssets } from '@/hooks/useAssets';
 import { useSites } from '@/hooks/useMasterData';
 import type { Paginated } from '@/types';
@@ -118,7 +119,7 @@ export default function StockOpnamesPage() {
             ) : (
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                     {opnames.map((o) => {
-                        const scanned = (o.items ?? []).filter((i) => i.status !== 'Not Scanned').length;
+                        const { scanned, total, missing } = opnameProgress(o.items);
                         return (
                             <div key={o.id} className="rounded-lg border bg-card p-4">
                                 <div className="flex items-center justify-between">
@@ -126,7 +127,10 @@ export default function StockOpnamesPage() {
                                     <span className="text-sm text-muted-foreground">{o.status}</span>
                                 </div>
                                 <p className="text-xs text-muted-foreground">{o.site?.name ?? '-'}</p>
-                                <p className="text-xs">Discan: {scanned}/{o.items?.length ?? 0}</p>
+                                <p className="text-xs">
+                                    Discan: {scanned}/{total}
+                                    {missing > 0 && ` · ${missing} hilang`}
+                                </p>
                                 {o.status === 'In Progress' && (
                                     <>
                                         <ScanBox opnameId={o.id} onScanned={refetch} />
