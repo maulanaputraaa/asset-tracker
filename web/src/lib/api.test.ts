@@ -20,4 +20,9 @@ describe('apiError', () => {
         expect(apiError(new Error('network'))).toBe('Terjadi kesalahan.');
         expect(apiError(undefined)).toBe('Terjadi kesalahan.');
     });
+
+    it('sembunyikan pesan mentah dari 5xx', () => {
+        expect(apiError({ response: { status: 500, data: { message: 'SQLSTATE[42S22] ...' } } }))
+            .toBe('Terjadi kesalahan pada server.');
+    });
 });

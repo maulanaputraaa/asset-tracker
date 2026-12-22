@@ -30,7 +30,9 @@ api.interceptors.response.use(
 
 // Ambil pesan error dari respons API (422/403/404) untuk ditampilkan di form
 export function apiError(e: unknown): string {
-    const x = e as { response?: { data?: { message?: string; errors?: Record<string, string[]> } } };
+    const x = e as { response?: { status?: number; data?: { message?: string; errors?: Record<string, string[]> } } };
+    // ponytail: pesan 500 bisa membocorkan detail SQL — sembunyikan, log ada di server
+    if ((x?.response?.status ?? 0) >= 500) return 'Terjadi kesalahan pada server.';
     const first = x?.response?.data?.errors && Object.values(x.response.data.errors)[0]?.[0];
     return first ?? x?.response?.data?.message ?? 'Terjadi kesalahan.';
 }
