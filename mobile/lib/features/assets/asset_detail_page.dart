@@ -1,0 +1,119 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/api_client.dart';
+import '../../core/constants.dart';
+import '../../core/errors.dart';
+import '../../shared/widgets/error_view.dart';
+
+class AssetDetailPage extends StatefulWidget {
+  const AssetDetailPage({super.key, required this.api, required this.id});
+
+  final ApiClient api;
+  final int id;
+
+  @override
+  State<AssetDetailPage> createState() => _AssetDetailPageState();
+}
+
+class _AssetDetailPageState extends State<AssetDetailPage> {
+  late Future<Map<String, dynamic>> _future;
+
+  @override
+  void initState() {
+    super.initState();
+    _future = widget.api.asset(widget.id);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Detail aset')),
+      body: Column(
+        children: [
+          Expanded(
+            child: FutureBuilder<Map<String, dynamic>>(
+              future: _future,
+              builder: (context, snap) {
+                if (snap.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
+                if (snap.hasError) return ErrorView(message: '${snap.error}');
+                final a = snap.data ?? {};
+                String nameOf(String key) => ((a[key] as Map<String, dynamic>?)?['name']).toString();
+                final rows = <MapEntry<String, String>>[
+                  MapEntry('Kode', '${a['asset_code'] ?? '-'}'),
+                  MapEntry('Nama', '${a['name'] ?? '-'}'),
+                  MapEntry('Status', '${a['status'] ?? '-'}'),
+                  MapEntry('Kategori', a['category'] == null ? '-' : nameOf('category')),
+                  MapEntry('Site', a['site'] == null ? '-' : nameOf('site')),
+                  MapEntry('Lokasi', a['location'] == null ? '-' : nameOf('location')),
+                  MapEntry('Merek', '${a['brand'] ?? '-'}'),
+                  MapEntry('Serial', '${a['serial_number'] ?? '-'}'),
+                  MapEntry('Harga perolehan', '${a['purchase_cost'] ?? '-'}'),
+                  MapEntry('UUID', '${a['uuid'] ?? '-'}'),
+                ];
+                return ListView.separated(
+                  padding: const EdgeInsets.all(16),
+                  itemCount: rows.length,
+                  separatorBuilder: (_, _) => const Divider(height: 1),
+                  itemBuilder: (_, i) => ListTile(
+                    dense: true,
+                    title: Text(rows[i].key),
+                    trailing: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 220),
+                      child: Text(rows[i].value, textAlign: TextAlign.right),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+          SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  key: const Key('report-damage-button'),
+                  onPressed: _reportDamage,
+                  icon: const Icon(Icons.report_problem_outlined),
+                  label: const Text('Lapor kerusakan'),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _reportDamage() async {
+    final ctrl = TextEditingController();
+    final complaint = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Lapor kerusakan'),
+        content: TextField(
+          key: const Key('damage-complaint-field'),
+          controller: ctrl,
+          autofocus: true,
+          maxLines: 3,
+          decoration: const InputDecoration(labelText: 'Keluhan / kerusakan'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Batal')),
+          FilledButton(key: const Key('damage-submit-button'), onPressed: () => Navigator.pop(ctx, ctrl.text), child: const Text('Kirim')),
+        ],
+      ),
+    );
+    if (complaint == null || complaint.trim().isEmpty || !mounted) return;
+    try {
+      final res = await widget.api.reportDamage(widget.id, complaint.trim());
+      if (!mounted) return;
+      final queued = res['queued'] == true;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(queued ? offlineQueuedMessage : 'Laporan kerusakan terkirim.')),
+      );
+    } on ApiException catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+    }
+  }
+}
