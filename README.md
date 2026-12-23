@@ -4,7 +4,7 @@ Pelacakan aset multi-tenant berbasis QR untuk perusahaan dengan banyak site dan 
 
 - **backend/** — Laravel 13 REST API (Sanctum token, MySQL, RBAC admin/teknisi/karyawan)
 - **web/** — Next.js 16 (App Router, TypeScript, Tailwind, shadcn/ui, React Query, Zustand)
-- **mobile/** — Flutter scanner (Tahap D, belum diaktifkan di CI)
+- **mobile/** — Flutter scanner (login, daftar/detail aset, scan QR, lapor kerusakan, stock opname, antrean offline; job CI `mobile`)
 
 ## Fitur
 
@@ -61,7 +61,7 @@ Buka `http://localhost:3000` (landing publik), lalu `/login` dengan akun demo.
 
 ```powershell
 cd backend
-php artisan test        # 19 test, 125 assertion — butuh DB MySQL asset_tracker_test
+php artisan test        # 22 test, 160 assertion — butuh DB MySQL asset_tracker_test
 ```
 
 `backend/phpunit.xml` memakai koneksi MySQL `asset_tracker_test` (bukan `:memory:`). Buat database kosong sebelum menjalankan test:
@@ -78,7 +78,7 @@ npx tsc --noEmit
 npm run build
 ```
 
-CI (`.github/workflows/ci.yml`): job `backend` (MySQL 8 service, PHP 8.3, `php artisan test`) dan job `web` (Node 22, `npm ci`, `tsc`, `npm run build`) jalan di setiap push/PR.
+CI (`.github/workflows/ci.yml`): job `backend` (MySQL 8 service, PHP 8.4, `php artisan test`), job `web` (Node 22, `npm ci`, `tsc`, `vitest`, `npm run build`), dan job `mobile` (Flutter 3.50.3, `flutter analyze`, `flutter test`) jalan di setiap push/PR.
 
 ## Alur demo transfer (AC10)
 
@@ -98,4 +98,4 @@ CI (`.github/workflows/ci.yml`): job `backend` (MySQL 8 service, PHP 8.3, `php a
 
 ## Belum dikerjakan
 
-Tahap C: deploy, video demo, deskripsi/topik repo GitHub. Tahap D: aplikasi Flutter scanner. Celah UI tersisa: komponen shadcn (`toast`, `dialog`, `table`, `select`) belum dipakai konsisten; tidak ada unit test frontend.
+Tahap C: deploy, video demo, deskripsi/topik repo GitHub. Tahap D tersisa: notifikasi real-time web (Reverb), push FCM (butuh kredensial Firebase), laporan PDF/Excel async di UI, approval multi-level konfigurable, biometrik. Celah UI tersisa: komponen shadcn (`toast`, `dialog`, `table`, `select`) belum dipakai konsisten.

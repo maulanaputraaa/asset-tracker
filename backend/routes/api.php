@@ -62,6 +62,7 @@ Route::middleware(['auth:sanctum', 'tenant'])->group(function () {
     Route::post('approvals/{approvalRequest}/decide', [ApprovalController::class, 'decide'])->middleware('role:admin,teknisi');
 
     // Cost Tracking
+    Route::get('costs/analytics', [CostEntryController::class, 'analytics']);
     Route::apiResource('costs', CostEntryController::class)->parameters(['costs' => 'costEntry'])->except('store');
     Route::post('costs', [CostEntryController::class, 'store'])->middleware('role:admin,teknisi');
 

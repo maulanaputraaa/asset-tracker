@@ -543,6 +543,32 @@ class TenantIsolationRbacTest extends TestCase
         $this->assertDatabaseMissing('cost_entries', ['id' => $cost->id]);
     }
 
+    public function test_cost_analytics_isolated_and_flags_replace_ratio(): void
+    {
+        $assetA2 = $this->asset($this->a, 'AST-A2');
+        $assetA2->update(['purchase_cost' => 1000000]);
+        $cost = function (Tenant $t, Asset $asset, string $category, int $amount) {
+            $e = new \App\Models\CostEntry([
+                'asset_id' => $asset->id, 'category' => $category,
+                'amount' => $amount, 'transaction_date' => now()->toDateString(),
+            ]);
+            $e->tenant_id = $t->id;
+            $e->save();
+        };
+        $cost($this->a, $assetA2, 'Repair', 700000);
+        $cost($this->a, $this->assetA, 'Acquisition', 50000);
+        $cost($this->b, $this->assetB, 'Repair', 9999999);
+
+        Sanctum::actingAs($this->adminA);
+        $res = $this->getJson('/api/costs/analytics')->assertOk()->assertJsonPath('total', 750000);
+        $top = collect($res->json('top_assets'))->firstWhere('asset_id', $assetA2->id);
+        $this->assertSame(700000, (int) $top['maintenance_cost']);
+        $this->assertEquals(70.0, $top['ratio_percent']);
+        $this->assertTrue($top['replace_recommended']);
+        $this->assertSame(2, count($res->json('by_category')));
+        $this->assertSame(now()->format('Y-m'), $res->json('monthly.0.month'));
+    }
+
     public function test_transfer_create_auto_submits_approval_when_workflow_active(): void
     {
         $siteA1 = Site::find($this->assetA->site_id);

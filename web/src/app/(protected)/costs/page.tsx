@@ -35,10 +35,30 @@ const fmtIDR = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'ID
 const errMsg = (e: unknown) =>
     (e as { response?: { data?: { message?: string } } })?.response?.data?.message;
 
+interface CostAnalytics {
+    total: number;
+    by_category: { category: string; total: number; entries: number }[];
+    top_assets: {
+        asset_id: number;
+        asset_code: string | null;
+        name: string | null;
+        maintenance_cost: number;
+        purchase_cost: number | null;
+        ratio_percent: number | null;
+        replace_recommended: boolean;
+    }[];
+    monthly: { month: string; total: number }[];
+}
+
 export default function CostsPage() {
     const { data: page, isLoading, refetch } = useQuery({
         queryKey: ['costs'],
         queryFn: async () => (await api.get<Paginated<CostEntry>>('/costs')).data,
+        refetchOnWindowFocus: false,
+    });
+    const { data: analytics, refetch: refetchAnalytics } = useQuery({
+        queryKey: ['cost-analytics'],
+        queryFn: async () => (await api.get<CostAnalytics>('/costs/analytics')).data,
         refetchOnWindowFocus: false,
     });
     const { data: assetsPage } = useAssets({ per_page: 100 });
@@ -61,7 +81,7 @@ export default function CostsPage() {
             });
             notify.success('Entri biaya disimpan');
             reset();
-            await refetch();
+            await Promise.all([refetch(), refetchAnalytics()]);
         } catch (e: unknown) {
             const m = errMsg(e);
             setErr(m ?? 'Gagal menyimpan biaya.');
@@ -80,13 +100,75 @@ export default function CostsPage() {
             notify.error('Gagal', errMsg(e) ?? 'Gagal menghapus entri biaya.');
         } finally {
             setDeleting(false);
-            await refetch();
+            await Promise.all([refetch(), refetchAnalytics()]);
         }
     };
+
+    const maxMonthly = analytics ? Math.max(1, ...analytics.monthly.map((x) => x.total)) : 1;
 
     return (
         <div className="flex flex-col gap-6">
             <h1 className="text-2xl font-semibold">Biaya Aset</h1>
+            {analytics && (
+                <section aria-label="Analitik biaya" className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                    <div className="rounded-lg border bg-card p-4">
+                        <p className="text-xs uppercase text-muted-foreground">Total biaya</p>
+                        <p className="mt-1 text-xl font-semibold">{fmtIDR.format(analytics.total)}</p>
+                    </div>
+                    <div className="rounded-lg border bg-card p-4">
+                        <p className="text-xs uppercase text-muted-foreground">Biaya per kategori</p>
+                        <ul className="mt-2 flex flex-col gap-1 text-sm">
+                            {analytics.by_category.map((c) => (
+                                <li key={c.category} className="flex justify-between gap-2">
+                                    <span>{c.category} <span className="text-muted-foreground">({c.entries})</span></span>
+                                    <span className="font-medium">{fmtIDR.format(c.total)}</span>
+                                </li>
+                            ))}
+                            {analytics.by_category.length === 0 && <li className="text-muted-foreground">Belum ada biaya.</li>}
+                        </ul>
+                    </div>
+                    <div className="rounded-lg border bg-card p-4">
+                        <p className="text-xs uppercase text-muted-foreground">Tren 12 bulan</p>
+                        <ul className="mt-2 flex flex-col gap-1 text-xs">
+                            {analytics.monthly.map((m) => (
+                                <li key={m.month} className="flex items-center gap-2">
+                                    <span className="w-16 shrink-0 text-muted-foreground">{m.month}</span>
+                                    <span
+                                        aria-hidden
+                                        className="h-2 rounded bg-primary"
+                                        style={{ width: `${Math.max(2, (m.total / maxMonthly) * 100)}%` }}
+                                    />
+                                    <span className="ml-auto">{fmtIDR.format(m.total)}</span>
+                                </li>
+                            ))}
+                        </ul>
+                    </div>
+                    <div className="rounded-lg border bg-card p-4 md:col-span-3">
+                        <p className="text-xs uppercase text-muted-foreground">Aset dengan biaya pemeliharaan tertinggi</p>
+                        <ul className="mt-2 flex flex-col gap-2 text-sm">
+                            {analytics.top_assets.map((a) => (
+                                <li key={a.asset_id} className="flex flex-wrap items-center justify-between gap-2">
+                                    <span>
+                                        {a.asset_code} — {a.name}
+                                        {a.replace_recommended && (
+                                            <span className="ml-2 rounded bg-destructive/10 px-2 py-0.5 text-xs text-destructive">
+                                                Evaluasi ganti ({a.ratio_percent}% nilai perolehan)
+                                            </span>
+                                        )}
+                                    </span>
+                                    <span className="font-medium">
+                                        {fmtIDR.format(a.maintenance_cost)}
+                                        {a.ratio_percent !== null && !a.replace_recommended && (
+                                            <span className="ml-1 text-xs text-muted-foreground">({a.ratio_percent}% nilai perolehan)</span>
+                                        )}
+                                    </span>
+                                </li>
+                            ))}
+                            {analytics.top_assets.length === 0 && <li className="text-muted-foreground">Belum ada biaya pemeliharaan.</li>}
+                        </ul>
+                    </div>
+                </section>
+            )}
             <form onSubmit={handleSubmit(onSubmit)} className="grid max-w-2xl grid-cols-1 gap-3 rounded-lg border bg-card p-4 md:grid-cols-2">
                 <SelectField
                     control={control}

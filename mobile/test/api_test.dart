@@ -1,5 +1,6 @@
 import 'package:aets_mobile/api.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   test('qrPayloadFrom mengekstrak payload aets bertanda tangan', () {
@@ -29,5 +30,25 @@ void main() {
     expect(api.isLoggedIn, isTrue);
     expect(api.token, 'tok');
     expect(api.userRole, 'admin');
+  });
+
+  test('assetUuidFrom mengekstrak UUID dari payload QR, null untuk non-AETS', () {
+    expect(
+      assetUuidFrom('aets://asset/meja-kerja/3f2b1a2c-1111-4222-8333-444455556666?s=abc'),
+      '3f2b1a2c-1111-4222-8333-444455556666',
+    );
+    expect(assetUuidFrom('https://example.com/x'), isNull);
+  });
+
+  test('antrean offline menyimpan aksi saat server tak terjangkau lalu tetap antre', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final api = ApiClient(baseUrl: 'http://127.0.0.1:9/api')..attachPrefs(prefs);
+    api.restoreSession('tok', 'Admin', 'admin');
+    final res = await api.reportDamage(1, 'Layar retak');
+    expect(res['queued'], isTrue);
+    expect(api.pendingCount, 1);
+    expect(await api.syncPending(), 0);
+    expect(api.pendingCount, 1);
   });
 }

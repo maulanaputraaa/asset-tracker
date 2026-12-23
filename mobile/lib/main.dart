@@ -1,3 +1,5 @@
+import 'dart:async' show unawaited;
+
 import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/semantics.dart' show SemanticsBinding;
 import 'package:material_ui/material_ui.dart';
@@ -15,6 +17,8 @@ Future<void> main() async {
   if (token != null) {
     api.restoreSession(token, prefs.getString('aets_user_name'), prefs.getString('aets_user_role'));
   }
+  api.attachPrefs(prefs);
+  if (api.isLoggedIn) unawaited(api.syncPending());
   runApp(AetsApp(client: api, prefs: prefs));
 }
 
@@ -193,6 +197,7 @@ class _AssetsPageState extends State<AssetsPage> {
       _loading = true;
       _error = null;
     });
+    if (widget.api.pendingCount > 0) await widget.api.syncPending();
     try {
       final rows = await widget.api.assets(search: _search.text.trim());
       if (mounted) setState(() => _rows = rows);
@@ -240,6 +245,22 @@ class _AssetsPageState extends State<AssetsPage> {
     final id = await Navigator.push<int>(context, MaterialPageRoute(builder: (_) => ScanPage(api: widget.api)));
     if (id == null || !mounted) return;
     await Navigator.push(context, MaterialPageRoute(builder: (_) => AssetDetailPage(api: widget.api, id: id)));
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _openOpname() async {
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => OpnameListPage(api: widget.api)));
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _sync() async {
+    final sent = await widget.api.syncPending();
+    if (!mounted) return;
+    setState(() {});
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(sent == 0 ? 'Antrean kosong atau server belum terjangkau.' : '$sent data terkirim.')),
+    );
+    await _load();
   }
 
   @override
@@ -248,6 +269,13 @@ class _AssetsPageState extends State<AssetsPage> {
       appBar: AppBar(
         title: Text(widget.api.userName == null ? 'Aset' : 'Aset · ${widget.api.userName}'),
         actions: [
+          IconButton(tooltip: 'Stock opname', key: const Key('opname-button'), onPressed: _openOpname, icon: const Icon(Icons.fact_check_outlined)),
+          if (widget.api.pendingCount > 0)
+            IconButton(
+              tooltip: 'Sinkronkan ${widget.api.pendingCount} data offline',
+              onPressed: _sync,
+              icon: const Icon(Icons.cloud_upload_outlined),
+            ),
           IconButton(tooltip: 'Keluar', onPressed: _logout, icon: const Icon(Icons.logout)),
         ],
       ),
@@ -408,9 +436,12 @@ class _AssetDetailPageState extends State<AssetDetailPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Detail aset')),
-      body: FutureBuilder<Map<String, dynamic>>(
-        future: _future,
-        builder: (context, snap) {
+      body: Column(
+        children: [
+          Expanded(
+            child: FutureBuilder<Map<String, dynamic>>(
+              future: _future,
+              builder: (context, snap) {
           if (snap.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
           if (snap.hasError) {
             return Center(
@@ -446,8 +477,353 @@ class _AssetDetailPageState extends State<AssetDetailPage> {
                 child: Text(rows[i].value, textAlign: TextAlign.right),
               ),
             ),
+              );
+            },
+            ),
+          ),
+          SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  key: const Key('report-damage-button'),
+                  onPressed: _reportDamage,
+                  icon: const Icon(Icons.report_problem_outlined),
+                  label: const Text('Lapor kerusakan'),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _reportDamage() async {
+    final ctrl = TextEditingController();
+    final complaint = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Lapor kerusakan'),
+        content: TextField(
+          key: const Key('damage-complaint-field'),
+          controller: ctrl,
+          autofocus: true,
+          maxLines: 3,
+          decoration: const InputDecoration(labelText: 'Keluhan / kerusakan'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Batal')),
+          FilledButton(key: const Key('damage-submit-button'), onPressed: () => Navigator.pop(ctx, ctrl.text), child: const Text('Kirim')),
+        ],
+      ),
+    );
+    if (complaint == null || complaint.trim().isEmpty || !mounted) return;
+    try {
+      final res = await widget.api.reportDamage(widget.id, complaint.trim());
+      if (!mounted) return;
+      final queued = res['queued'] == true;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(queued ? 'Disimpan offline, akan dikirim saat online.' : 'Laporan kerusakan terkirim.')),
+      );
+    } on ApiException catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+    }
+  }
+}
+
+class OpnameListPage extends StatefulWidget {
+  const OpnameListPage({super.key, required this.api});
+
+  final ApiClient api;
+
+  @override
+  State<OpnameListPage> createState() => _OpnameListPageState();
+}
+
+class _OpnameListPageState extends State<OpnameListPage> {
+  late Future<List<Map<String, dynamic>>> _future;
+
+  @override
+  void initState() {
+    super.initState();
+    _future = widget.api.stockOpnames();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Stock opname')),
+      body: FutureBuilder<List<Map<String, dynamic>>>(
+        future: _future,
+        builder: (context, snap) {
+          if (snap.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
+          if (snap.hasError) {
+            return Center(child: Padding(padding: const EdgeInsets.all(24), child: Text('${snap.error}', textAlign: TextAlign.center)));
+          }
+          final rows = snap.data ?? [];
+          if (rows.isEmpty) return const Center(child: Text('Belum ada sesi opname.'));
+          return RefreshIndicator(
+            onRefresh: () async => setState(() => _future = widget.api.stockOpnames()),
+            child: ListView.separated(
+              itemCount: rows.length,
+              separatorBuilder: (_, _) => const Divider(height: 1),
+              itemBuilder: (_, i) {
+                final s = rows[i];
+                return ListTile(
+                  title: Text('${s['name'] ?? '-'}'),
+                  subtitle: Text('${(s['site'] as Map<String, dynamic>?)?['name'] ?? '-'} · ${s['status'] ?? '-'}'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => OpnameDetailPage(api: widget.api, id: s['id'] as int)),
+                  ),
+                );
+              },
+            ),
           );
         },
+      ),
+    );
+  }
+}
+
+class OpnameDetailPage extends StatefulWidget {
+  const OpnameDetailPage({super.key, required this.api, required this.id});
+
+  final ApiClient api;
+  final int id;
+
+  @override
+  State<OpnameDetailPage> createState() => _OpnameDetailPageState();
+}
+
+class _OpnameDetailPageState extends State<OpnameDetailPage> {
+  Map<String, dynamic>? _data;
+  String? _error;
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final data = await widget.api.stockOpname(widget.id);
+      if (mounted) setState(() => _data = data);
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  void _toast(String msg) {
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+  }
+
+  Future<void> _scanUuid() async {
+    final enabled = cameraSupported;
+    String? uuid;
+    if (enabled) {
+      uuid = await Navigator.push<String>(context, MaterialPageRoute(builder: (_) => ScanUuidPage(api: widget.api)));
+    }
+    if (!mounted) return;
+    // Kamera tak tersedia / batal: tetap izinkan input UUID manual.
+    uuid ??= await _askUuid();
+    if (uuid == null || uuid.isEmpty || !mounted) return;
+    try {
+      final res = await widget.api.scanOpname(widget.id, uuid);
+      if (res['queued'] == true) {
+        _toast('Disimpan offline, akan dikirim saat online.');
+      } else {
+        _toast('${res['message'] ?? 'Aset dipindai.'}');
+        await _load();
+      }
+    } on ApiException catch (e) {
+      _toast(e.message);
+    }
+  }
+
+  Future<String?> _askUuid() async {
+    final ctrl = TextEditingController();
+    final raw = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Scan aset'),
+        content: TextField(
+          key: const Key('opname-uuid-field'),
+          controller: ctrl,
+          autofocus: true,
+          decoration: const InputDecoration(labelText: 'UUID atau kode aset'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Batal')),
+          FilledButton(
+            key: const Key('opname-uuid-submit'),
+            onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
+            child: const Text('Cek'),
+          ),
+        ],
+      ),
+    );
+    if (raw == null || raw.isEmpty || !mounted) return null;
+    if (RegExp(r'^[0-9a-fA-F-]{36}$').hasMatch(raw)) return raw;
+    try {
+      final asset = await widget.api.findByCode(raw);
+      return asset['uuid']?.toString();
+    } on ApiException catch (e) {
+      _toast(e.message);
+      return null;
+    }
+  }
+
+  Future<void> _finalize() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Finalisasi opname?'),
+        content: const Text('Selisih akan ditandai dan sesi ditutup.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Batal')),
+          FilledButton(key: const Key('opname-finalize-confirm'), onPressed: () => Navigator.pop(ctx, true), child: const Text('Finalisasi')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    try {
+      final res = await widget.api.finalizeOpname(widget.id);
+      final stats = res['stats'] as Map<String, dynamic>?;
+      _toast('Opname selesai. Ditemukan ${stats?['found'] ?? 0}, hilang ${stats?['missing'] ?? 0}.');
+      await _load();
+    } on ApiException catch (e) {
+      _toast(e.message);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final d = _data;
+    final items = (d?['items'] as List? ?? const []).cast<Map<String, dynamic>>();
+    final status = d?['status']?.toString() ?? '';
+    final canFinalize = status == 'In Progress' && (widget.api.userRole == 'admin' || widget.api.userRole == 'teknisi');
+    final pendingOffline = widget.api.pendingCount > 0;
+    return Scaffold(
+      appBar: AppBar(title: Text(d?['name']?.toString() ?? 'Detail opname')),
+      body: _loading && d == null
+          ? const Center(child: CircularProgressIndicator())
+          : _error != null
+          ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(_error!, textAlign: TextAlign.center)))
+          : Column(
+              children: [
+                Expanded(
+                  child: RefreshIndicator(
+                    onRefresh: _load,
+                    child: ListView.separated(
+                      itemCount: items.length + 1,
+                      separatorBuilder: (_, _) => const Divider(height: 1),
+                      itemBuilder: (_, i) {
+                        if (i == 0) {
+                          return Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Text(
+                              'Status: $status · ${items.length} item · ${items.where((it) => it['status'] == 'Found' || it['status'] == 'Found Different Location').length} ditemukan'
+                              '${pendingOffline ? ' · ${widget.api.pendingCount} scan offline menunggu sinkron' : ''}',
+                            ),
+                          );
+                        }
+                        final it = items[i - 1];
+                        final asset = it['asset'] as Map<String, dynamic>?;
+                        final label = asset != null ? '${asset['asset_code']} · ${asset['name']}' : (it['external_uuid']?.toString() ?? '-');
+                        return ListTile(
+                          dense: true,
+                          title: Text(label),
+                          subtitle: Text('${it['status'] ?? '-'}'),
+                        );
+                      },
+                    ),
+                  ),
+                ),
+                SafeArea(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: FilledButton.icon(
+                            key: const Key('opname-scan-button'),
+                            onPressed: status == 'In Progress' ? _scanUuid : null,
+                            icon: const Icon(Icons.qr_code_scanner),
+                            label: const Text('Scan aset'),
+                          ),
+                        ),
+                        if (canFinalize) ...[
+                          const SizedBox(width: 12),
+                          OutlinedButton(key: const Key('opname-finalize-button'), onPressed: _finalize, child: const Text('Finalisasi')),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+    );
+  }
+}
+
+/// Scan QR lalu kembalikan UUID aset (tanpa resolve server → aman offline).
+class ScanUuidPage extends StatefulWidget {
+  const ScanUuidPage({super.key, required this.api});
+
+  final ApiClient api;
+
+  @override
+  State<ScanUuidPage> createState() => _ScanUuidPageState();
+}
+
+class _ScanUuidPageState extends State<ScanUuidPage> {
+  bool _handled = false;
+
+  void _onDetect(BarcodeCapture capture) {
+    if (_handled) return;
+    for (final b in capture.barcodes) {
+      final uuid = assetUuidFrom(b.rawValue ?? '');
+      if (uuid != null) {
+        _handled = true;
+        Navigator.pop(context, uuid);
+        return;
+      }
+    }
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('QR bukan aset AETS.')));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Scan aset')),
+      body: Stack(
+        children: [
+          MobileScanner(onDetect: _onDetect),
+          const Positioned(
+            left: 16,
+            right: 16,
+            bottom: 24,
+            child: Text(
+              'Arahkan kamera ke QR aset (aets://asset/...).',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: Colors.white, shadows: [Shadow(blurRadius: 4, color: Colors.black)]),
+            ),
+          ),
+        ],
       ),
     );
   }

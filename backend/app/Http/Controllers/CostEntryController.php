@@ -70,6 +70,49 @@ class CostEntryController extends Controller
     }
 
     /**
+     * GET /api/costs/analytics — analitik biaya (Tahap D): per kategori, aset termahal, tren bulanan.
+     */
+    public function analytics(): JsonResponse
+    {
+        $byCategory = CostEntry::selectRaw('category, SUM(amount) as total, COUNT(*) as entries')
+            ->groupBy('category')->orderByDesc('total')->get();
+
+        // Rasio pemeliharaan terhadap harga perolehan; >= 60% ditandai layak evaluasi ganti.
+        $maint = CostEntry::whereIn('category', ['Maintenance', 'Repair', 'Sparepart'])
+            ->selectRaw('asset_id, SUM(amount) as maintenance_cost')
+            ->groupBy('asset_id')->orderByDesc('maintenance_cost')->limit(5)->get();
+        $assets = Asset::whereIn('id', $maint->pluck('asset_id'))->get(['id', 'asset_code', 'name', 'purchase_cost'])->keyBy('id');
+        $topAssets = $maint->map(function ($row) use ($assets) {
+            $a = $assets[$row->asset_id] ?? null;
+            $ratio = $a && $a->purchase_cost > 0 ? round($row->maintenance_cost / $a->purchase_cost * 100, 1) : null;
+
+            return [
+                'asset_id' => $row->asset_id,
+                'asset_code' => $a->asset_code ?? null,
+                'name' => $a->name ?? null,
+                'maintenance_cost' => (float) $row->maintenance_cost,
+                'purchase_cost' => $a ? (float) $a->purchase_cost : null,
+                'ratio_percent' => $ratio,
+                'replace_recommended' => $ratio !== null && $ratio >= 60,
+            ];
+        });
+
+        // Dikelompokkan di PHP agar portabel MySQL/PostgreSQL.
+        $monthly = CostEntry::where('transaction_date', '>=', now()->subMonths(11)->startOfMonth())
+            ->get(['transaction_date', 'amount'])
+            ->groupBy(fn ($e) => substr((string) $e->getRawOriginal('transaction_date'), 0, 7))
+            ->map(fn ($g, $month) => ['month' => $month, 'total' => (float) $g->sum('amount')])
+            ->sortKeys()->values();
+
+        return response()->json([
+            'total' => (float) CostEntry::sum('amount'),
+            'by_category' => $byCategory,
+            'top_assets' => $topAssets,
+            'monthly' => $monthly,
+        ]);
+    }
+
+    /**
      * GET /api/assets/{asset}/tco
      */
     public function tco(Asset $asset): JsonResponse
