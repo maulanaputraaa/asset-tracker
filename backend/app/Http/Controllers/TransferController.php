@@ -21,8 +21,7 @@ class TransferController extends Controller
 
         $page = $query->latest()->paginate($request->input('per_page', 15));
         // UI menyembunyikan tombol Setujui bila approval workflow transfer aktif.
-        $requiresApproval = ApprovalWorkflow::whereRaw('LOWER(request_type) = ?', ['transfer'])
-            ->where('is_active', true)->exists();
+        $requiresApproval = ApprovalWorkflow::activeFor('transfer') !== null;
         $page->getCollection()->each(fn($t) => $t->setAttribute('requires_approval', $requiresApproval));
 
         return response()->json($page);
@@ -51,9 +50,7 @@ class TransferController extends Controller
             }
         }
 
-        $workflow = ApprovalWorkflow::whereRaw('LOWER(request_type) = ?', ['transfer'])
-            ->where('is_active', true)
-            ->first();
+        $workflow = ApprovalWorkflow::activeFor('transfer');
 
         DB::beginTransaction();
         try {
@@ -76,15 +73,7 @@ class TransferController extends Controller
 
                 // Transfer yang butuh persetujuan: approval menentukan status Approved; reject membiarkan Draft.
                 if ($workflow) {
-                    ApprovalRequest::create([
-                        'tenant_id' => $request->user()->tenant_id,
-                        'workflow_id' => $workflow->id,
-                        'approvable_type' => Transfer::class,
-                        'approvable_id' => $transfer->id,
-                        'requester_id' => $request->user()->id,
-                        'current_step' => 1,
-                        'status' => 'Pending',
-                    ]);
+                    ApprovalRequest::openFor($transfer, $workflow, $request->user());
                 }
             }
 
@@ -120,7 +109,7 @@ class TransferController extends Controller
 
         // Bila workflow transfer aktif, status Approved hanya boleh lewat approval.
         if ($request->input('status') === 'Approved'
-            && ApprovalWorkflow::whereRaw('LOWER(request_type) = ?', ['transfer'])->where('is_active', true)->exists()) {
+            && ApprovalWorkflow::activeFor('transfer') !== null) {
             return response()->json(['message' => 'Transfer requires approval workflow.'], 422);
         }
 

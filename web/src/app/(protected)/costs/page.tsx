@@ -8,6 +8,7 @@ import { SelectField } from '@/components/ui/select-field';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import api from '@/lib/api';
 import { notify } from '@/lib/notify';
+import { ReportExportButtons } from '@/components/report/ReportExportButtons';
 import { useAssets } from '@/hooks/useAssets';
 import type { Paginated } from '@/types';
 
@@ -108,7 +109,10 @@ export default function CostsPage() {
 
     return (
         <div className="flex flex-col gap-6">
-            <h1 className="text-2xl font-semibold">Biaya Aset</h1>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <h1 className="text-2xl font-semibold">Biaya Aset</h1>
+                <ReportExportButtons type="costs" />
+            </div>
             {analytics && (
                 <section aria-label="Analitik biaya" className="grid grid-cols-1 gap-4 md:grid-cols-3">
                     <div className="rounded-lg border bg-card p-4">

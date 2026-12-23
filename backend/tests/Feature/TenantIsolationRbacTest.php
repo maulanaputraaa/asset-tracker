@@ -353,13 +353,52 @@ class TenantIsolationRbacTest extends TestCase
     {
         Sanctum::actingAs($this->adminA);
 
-        $pdf = $this->get('/api/reports/assets/pdf');
-        $pdf->assertOk();
-        $this->assertStringContainsString('application/pdf', $pdf->headers->get('content-type'));
+        foreach (['pdf' => 'application/pdf', 'excel' => 'spreadsheetml'] as $fmt => $mime) {
+            $queued = $this->postJson("/api/reports/assets/{$fmt}");
+            $queued->assertStatus(202);
+            $id = $queued->json('id');
 
-        $xlsx = $this->get('/api/reports/assets/excel');
-        $xlsx->assertOk();
-        $this->assertStringContainsString('spreadsheetml', $xlsx->headers->get('content-type'));
+            $status = $this->getJson("/api/reports/exports/{$id}");
+            $status->assertOk()->assertJsonPath('status', 'done');
+
+            $file = $this->get("/api/reports/exports/{$id}/download");
+            $file->assertOk();
+            $this->assertStringContainsString($mime, $file->headers->get('content-type'));
+        }
+
+        // Tenant lain tidak boleh melihat status/laporan milik tenant A.
+        Sanctum::actingAs($this->adminB);
+        $this->getJson("/api/reports/exports/{$id}")->assertNotFound();
+
+        // Laporan biaya & work order tersedia.
+        Sanctum::actingAs($this->adminA);
+        $this->postJson('/api/reports/costs/pdf')->assertStatus(202);
+        $this->postJson('/api/reports/workorders/excel')->assertStatus(202);
+        $this->postJson('/api/reports/unknown/pdf')->assertNotFound();
+    }
+
+    public function test_work_order_and_asset_creation_open_approval_when_workflow_active(): void
+    {
+        $woFlow = ApprovalWorkflow::create(['tenant_id' => $this->a->id, 'request_type' => 'WorkOrder', 'name' => 'WO Flow', 'is_active' => true]);
+        ApprovalWorkflowStep::create(['workflow_id' => $woFlow->id, 'step_order' => 1, 'approver_type' => 'role', 'approver_value' => 'teknisi']);
+        $assetFlow = ApprovalWorkflow::create(['tenant_id' => $this->a->id, 'request_type' => 'Asset', 'name' => 'Asset Flow', 'is_active' => true]);
+        ApprovalWorkflowStep::create(['workflow_id' => $assetFlow->id, 'step_order' => 1, 'approver_type' => 'role', 'approver_value' => 'admin']);
+
+        Sanctum::actingAs($this->adminA);
+
+        $this->postJson('/api/work-orders', [
+            'asset_id' => $this->assetA->id,
+            'type' => 'Corrective',
+            'title' => 'Servis rutin',
+        ])->assertCreated()->assertJsonPath('status', 'Waiting Approval');
+
+        $this->postJson('/api/assets', [
+            'name' => 'Laptop Baru',
+            'category_id' => $this->assetA->category_id,
+            'site_id' => $this->assetA->site_id,
+        ])->assertCreated();
+
+        $this->assertDatabaseCount('approval_requests', 2);
     }
 
     public function test_approval_step_rejects_wrong_role(): void

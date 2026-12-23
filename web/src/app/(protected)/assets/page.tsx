@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { SelectBox, SelectField } from '@/components/ui/select-field';
 import { notify } from '@/lib/notify';
+import { ReportExportButtons } from '@/components/report/ReportExportButtons';
 import api, { apiError } from '@/lib/api';
 import { useAuthStore } from '@/stores/authStore';
 import {
@@ -109,28 +110,6 @@ export default function AssetsPage() {
     const set = (patch: Partial<AssetFilters>) =>
         setFilters((f) => ({ ...f, ...patch, page: 1 }));
 
-    const [exporting, setExporting] = useState(false);
-    const downloadReport = async (fmt: 'pdf' | 'excel') => {
-        setExporting(true);
-        try {
-            const qs = new URLSearchParams();
-            for (const [k, v] of Object.entries(filters)) {
-                if (v != null && v !== '' && k !== 'page' && k !== 'per_page') qs.set(k, String(v));
-            }
-            const res = await api.get(`/reports/assets/${fmt}?${qs}`, { responseType: 'blob' });
-            const url = URL.createObjectURL(res.data as Blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = `laporan-aset.${fmt === 'excel' ? 'xlsx' : 'pdf'}`;
-            a.click();
-            URL.revokeObjectURL(url);
-        } catch (e) {
-            notify.error('Gagal', apiError(e));
-        } finally {
-            setExporting(false);
-        }
-    };
-
     const total = data?.total ?? 0;
     const currentPage = data?.current_page ?? 1;
     const lastPage = data?.last_page ?? 1;
@@ -144,12 +123,12 @@ export default function AssetsPage() {
                     <p className="text-sm text-muted-foreground">{total} aset terdaftar</p>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                    <Button variant="outline" disabled={exporting} onClick={() => downloadReport('pdf')}>
-                        Ekspor PDF
-                    </Button>
-                    <Button variant="outline" disabled={exporting} onClick={() => downloadReport('excel')}>
-                        Ekspor Excel
-                    </Button>
+                    <ReportExportButtons
+                        type="assets"
+                        params={Object.fromEntries(
+                            Object.entries(filters).filter(([k, v]) => v != null && v !== '' && k !== 'page' && k !== 'per_page'),
+                        )}
+                    />
                     {role === 'admin' && (
                         <Button variant="outline" onClick={() => setShowCreate((v) => !v)}>
                             {showCreate ? 'Tutup Form' : 'Tambah Aset'}

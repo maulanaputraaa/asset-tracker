@@ -44,6 +44,7 @@ php artisan key:generate
 php artisan migrate --seed
 php artisan serve --port=8011
 php artisan reverb:start --host=127.0.0.1 --port=8080   # WebSocket notifikasi real-time
+php artisan queue:work                                   # worker laporan PDF/Excel async
 ```
 
 Web (port 3000):
@@ -65,7 +66,7 @@ Buka `http://localhost:3000` (landing publik), lalu `/login` dengan akun demo.
 
 ```powershell
 cd backend
-php artisan test        # 26 test, 178 assertion — butuh DB MySQL asset_tracker_test
+php artisan test        # 27 test, 192 assertion — butuh DB MySQL asset_tracker_test
 ```
 
 `backend/phpunit.xml` memakai koneksi MySQL `asset_tracker_test` (bukan `:memory:`). Buat database kosong sebelum menjalankan test:

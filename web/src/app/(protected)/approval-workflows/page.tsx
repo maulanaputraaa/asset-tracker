@@ -45,6 +45,13 @@ export default function ApprovalWorkflowsPage() {
     const [form, setForm] = useState<FormState>(EMPTY);
     const [err, setErr] = useState<string | null>(null);
 
+    const { data: users = [] } = useQuery({
+        queryKey: ['users'],
+        enabled: role === 'admin',
+        queryFn: async () => (await api.get<{ data: { id: number; name: string }[] }>('/users?per_page=100')).data.data,
+        refetchOnWindowFocus: false,
+    });
+
     const { data: workflows = [], isLoading } = useQuery({
         queryKey: ['approval-workflows'],
         enabled: role === 'admin',
@@ -144,11 +151,11 @@ export default function ApprovalWorkflowsPage() {
                                     ariaLabel={`Role approver step ${i + 1}`}
                                 />
                             ) : (
-                                <Input
-                                    placeholder="User ID"
-                                    aria-label={`User ID approver step ${i + 1}`}
+                                <SelectBox
                                     value={s.approver_value}
-                                    onChange={(e) => setStep(i, { approver_value: e.target.value })}
+                                    onChange={(v) => setStep(i, { approver_value: v })}
+                                    options={users.map((u) => ({ value: String(u.id), label: `${u.name} (#${u.id})` }))}
+                                    ariaLabel={`User approver step ${i + 1}`}
                                 />
                             )}
                             {form.steps.length > 1 && (

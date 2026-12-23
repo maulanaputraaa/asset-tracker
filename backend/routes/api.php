@@ -41,8 +41,9 @@ Route::middleware(['auth:sanctum', 'tenant'])->group(function () {
     Route::post('assets/{asset}/qr-generate', [AssetController::class, 'generateQr']);
     Route::get('assets/{asset}/label', [AssetController::class, 'label']);
     Route::post('assets/{asset}/check-out', [AssetController::class, 'checkOut']);
-    Route::get('reports/assets/pdf', [ReportController::class, 'assetsPdf']);
-    Route::get('reports/assets/excel', [ReportController::class, 'assetsExcel']);
+    Route::post('reports/{report}/{format}', [ReportController::class, 'queue']);
+    Route::get('reports/exports/{id}', [ReportController::class, 'show']);
+    Route::get('reports/exports/{id}/download', [ReportController::class, 'download']);
     Route::apiResource('approval-workflows', ApprovalWorkflowController::class)->parameters(['approval-workflows' => 'approvalWorkflow'])
         ->only(['index', 'store', 'update', 'destroy'])->middleware('role:admin');
     Route::post('assets/{asset}/check-in', [AssetController::class, 'checkIn']);

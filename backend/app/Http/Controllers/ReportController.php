@@ -2,41 +2,48 @@
 
 namespace App\Http\Controllers;
 
-use App\Exports\AssetsExport;
-use App\Models\Asset;
-use Barryvdh\DomPDF\Facade\Pdf;
+use App\Jobs\GenerateReport;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Maatwebsite\Excel\Facades\Excel;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 class ReportController extends Controller
 {
-    public function assetsPdf(Request $request)
+    public function queue(Request $request, string $report, string $format): JsonResponse
     {
-        $assets = $this->query($request)->get();
-        $summary = $assets->countBy('status');
+        abort_unless(in_array($report, ['assets', 'costs', 'workorders'], true) && in_array($format, ['pdf', 'excel'], true), 404);
 
-        return Pdf::loadView('reports.assets', [
-            'assets' => $assets,
-            'summary' => $summary,
-            'generatedAt' => now()->format('d-m-Y H:i'),
-        ])->download('laporan-aset-' . now()->format('Ymd-His') . '.pdf');
+        $id = (string) Str::uuid();
+        $user = $request->user();
+        Cache::put("report:{$id}", ['status' => 'pending', 'user_id' => $user->id], 3600);
+
+        GenerateReport::dispatch(
+            $id, $report, $format,
+            $request->only(['status', 'site_id', 'category_id', 'search', 'category', 'type']),
+            (int) $user->tenant_id, (int) $user->id
+        );
+
+        return response()->json(['id' => $id, 'status' => 'pending'], 202);
     }
 
-    public function assetsExcel(Request $request)
+    public function show(Request $request, string $id): JsonResponse
     {
-        return Excel::download(new AssetsExport($request->only(['status', 'site_id', 'category_id', 'search'])),
-            'laporan-aset-' . now()->format('Ymd-His') . '.xlsx');
+        $report = Cache::get("report:{$id}");
+        abort_unless($report && (int) $report['user_id'] === (int) $request->user()->id, 404);
+
+        return response()->json([
+            'status' => $report['status'],
+            'download' => $report['status'] === 'done' ? url("/api/reports/exports/{$id}/download") : null,
+        ]);
     }
 
-    private function query(Request $request)
+    public function download(Request $request, string $id)
     {
-        return Asset::with(['category', 'site'])
-            ->when($request->status, fn ($q, $v) => $q->where('status', $v))
-            ->when($request->site_id, fn ($q, $v) => $q->where('site_id', $v))
-            ->when($request->category_id, fn ($q, $v) => $q->where('category_id', $v))
-            ->when($request->search, fn ($q, $v) => $q->where(fn ($q2) => $q2->where('name', 'like', "%{$v}%")
-                ->orWhere('asset_code', 'like', "%{$v}%")
-                ->orWhere('serial_number', 'like', "%{$v}%")))
-            ->orderBy('asset_code');
+        $report = Cache::get("report:{$id}");
+        abort_unless($report && (int) $report['user_id'] === (int) $request->user()->id && $report['status'] === 'done', 404);
+
+        return Storage::disk('local')->download($report['path'], $report['name']);
     }
 }

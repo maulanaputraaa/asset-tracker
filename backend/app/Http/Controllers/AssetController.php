@@ -2,6 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Events\TenantNotification;
+use App\Models\ApprovalRequest;
+use App\Models\ApprovalWorkflow;
 use App\Models\Asset;
 use App\Models\AssetAssignment;
 use App\Models\Tenant;
@@ -63,6 +66,12 @@ class AssetController extends Controller
                 ['asset_code' => $code, 'status' => 'Registered']
             ));
         });
+
+        $workflow = ApprovalWorkflow::activeFor('Asset');
+        if ($workflow) {
+            ApprovalRequest::openFor($asset, $workflow, $request->user());
+            broadcast(new TenantNotification((int) $tenantId, 'Aset baru', $asset->asset_code . ' menunggu persetujuan.'));
+        }
 
         return response()->json($asset->load(['category', 'site', 'location']), 201);
     }

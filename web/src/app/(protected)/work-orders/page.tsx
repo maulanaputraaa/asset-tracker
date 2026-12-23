@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { SelectField } from '@/components/ui/select-field';
 import { notify } from '@/lib/notify';
+import { ReportExportButtons } from '@/components/report/ReportExportButtons';
 import { useAssets } from '@/hooks/useAssets';
 import { useAuthStore } from '@/stores/authStore';
 import { useState } from 'react';
@@ -91,7 +92,10 @@ export default function WorkOrdersPage() {
 
     return (
         <div className="flex flex-col gap-6">
-            <h1 className="text-2xl font-semibold">Work Order</h1>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <h1 className="text-2xl font-semibold">Work Order</h1>
+                <ReportExportButtons type="workorders" />
+            </div>
             {err && <p className="text-sm text-destructive">{err}</p>}
 
             {canEdit && (

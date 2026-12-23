@@ -2,6 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Events\TenantNotification;
+use App\Models\ApprovalRequest;
+use App\Models\ApprovalWorkflow;
 use App\Models\WorkOrder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -48,6 +51,14 @@ class WorkOrderController extends Controller
             'checklist' => $request->checklist,
             'status' => 'Open',
         ]);
+
+        $workflow = ApprovalWorkflow::activeFor('WorkOrder');
+        if ($workflow) {
+            $wo->update(['status' => 'Waiting Approval']);
+            ApprovalRequest::openFor($wo, $workflow, $request->user());
+            broadcast(new TenantNotification((int) $request->user()->tenant_id, 'Work order baru',
+                'Work order #' . $wo->id . ' menunggu persetujuan.'));
+        }
 
         return response()->json($wo, 201);
     }

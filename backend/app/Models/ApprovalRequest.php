@@ -25,4 +25,17 @@ class ApprovalRequest extends Model
     public function approvable(): MorphTo { return $this->morphTo(); }
     public function requester(): BelongsTo { return $this->belongsTo(User::class, 'requester_id'); }
     public function actions(): HasMany { return $this->hasMany(ApprovalAction::class); }
+
+    public static function openFor(Model $approvable, ApprovalWorkflow $workflow, User $requester): self
+    {
+        return static::create([
+            'tenant_id' => $requester->tenant_id,
+            'workflow_id' => $workflow->id,
+            'approvable_type' => $approvable::class,
+            'approvable_id' => $approvable->id,
+            'requester_id' => $requester->id,
+            'current_step' => 1,
+            'status' => 'Pending',
+        ]);
+    }
 }
