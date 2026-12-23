@@ -84,6 +84,9 @@ Route::middleware(['auth:sanctum', 'tenant'])->group(function () {
     Route::get('location-histories', [LocationHistoryController::class, 'index']);
     Route::get('audit-logs', [ActivityController::class, 'index']);
 
+    // Daftar site boleh dibaca semua role (form transfer mobile); tulis admin saja.
+    Route::get('sites', [SiteController::class, 'index']);
+
     // Master Data (admin saja)
     Route::middleware('role:admin')->group(function () {
         Route::apiResource('users', UserController::class);
@@ -91,7 +94,7 @@ Route::middleware(['auth:sanctum', 'tenant'])->group(function () {
         Route::apiResource('vendors', VendorController::class);
         Route::apiResource('departments', DepartmentController::class);
         Route::apiResource('locations', LocationController::class);
-        Route::apiResource('sites', SiteController::class);
+        Route::apiResource('sites', SiteController::class)->except(['index']);
         Route::apiResource('schedules', MaintenanceScheduleController::class)->parameters(['schedules' => 'maintenanceSchedule']);
         Route::apiResource('budgets', BudgetController::class);
     });

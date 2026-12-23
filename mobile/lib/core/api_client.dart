@@ -127,6 +127,21 @@ class ApiClient {
       await _send('POST', '/damage-reports', body: {'asset_id': assetId, 'complaint': complaint}, offline: true)
           as Map<String, dynamic>;
 
+  /// Ajukan transfer aset dari site asal ke site tujuan; offline = masuk antrean.
+  Future<Map<String, dynamic>> createTransfer(int assetId, int fromSiteId, int toSiteId, String reason) async =>
+      await _send('POST', '/transfers', body: {
+        'asset_ids': [assetId],
+        'from_site_id': fromSiteId,
+        'to_site_id': toSiteId,
+        'reason': reason.isEmpty ? null : reason,
+      }, offline: true) as Map<String, dynamic>;
+
+  Future<List<Map<String, dynamic>>> sites() async {
+    final json = await _send('GET', '/sites', query: {'per_page': '100'});
+    final data = json is Map<String, dynamic> ? json['data'] : json;
+    return (data as List).cast<Map<String, dynamic>>();
+  }
+
   Future<List<Map<String, dynamic>>> stockOpnames() async {
     final json = await _send('GET', '/stock-opnames', query: {'per_page': '50'}) as Map<String, dynamic>;
     return (json['data'] as List).cast<Map<String, dynamic>>();

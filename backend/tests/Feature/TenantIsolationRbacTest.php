@@ -121,6 +121,9 @@ class TenantIsolationRbacTest extends TestCase
         Sanctum::actingAs($this->karyawanA);
         $this->postJson('/api/assets', [])->assertForbidden();
         $this->getJson('/api/users')->assertForbidden();
+        // Daftar site boleh dibaca karyawan (form transfer mobile), tulis tetap ditolak.
+        $this->getJson('/api/sites')->assertOk();
+        $this->postJson('/api/sites', [])->assertForbidden();
 
         Sanctum::actingAs($this->teknisiA);
         $this->postJson('/api/assets', [])->assertForbidden();

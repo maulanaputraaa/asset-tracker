@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/api_client.dart';
 import '../../core/constants.dart';
 import '../../core/errors.dart';
+import '../transfer/transfer.dart';
 import '../../shared/widgets/error_view.dart';
 
 class AssetDetailPage extends StatefulWidget {
@@ -69,20 +70,45 @@ class _AssetDetailPageState extends State<AssetDetailPage> {
           SafeArea(
             child: Padding(
               padding: const EdgeInsets.all(16),
-              child: SizedBox(
-                width: double.infinity,
-                child: FilledButton.icon(
-                  key: const Key('report-damage-button'),
-                  onPressed: _reportDamage,
-                  icon: const Icon(Icons.report_problem_outlined),
-                  label: const Text('Lapor kerusakan'),
-                ),
+              child: Column(
+                children: [
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      key: const Key('transfer-button'),
+                      onPressed: _openTransfer,
+                      icon: const Icon(Icons.local_shipping_outlined),
+                      label: const Text('Ajukan transfer'),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      key: const Key('report-damage-button'),
+                      onPressed: _reportDamage,
+                      icon: const Icon(Icons.report_problem_outlined),
+                      label: const Text('Lapor kerusakan'),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
         ],
       ),
     );
+  }
+
+  Future<void> _openTransfer() async {
+    final a = await _future;
+    if (!mounted) return;
+    final fromSiteId = int.tryParse('${a['site_id'] ?? ''}');
+    if (fromSiteId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Aset belum punya site asal.')));
+      return;
+    }
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => TransferPage(api: widget.api, assetId: widget.id, fromSiteId: fromSiteId)));
   }
 
   Future<void> _reportDamage() async {
