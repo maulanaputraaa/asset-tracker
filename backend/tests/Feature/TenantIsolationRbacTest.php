@@ -542,4 +542,48 @@ class TenantIsolationRbacTest extends TestCase
         $this->deleteJson("/api/costs/{$cost->id}")->assertOk();
         $this->assertDatabaseMissing('cost_entries', ['id' => $cost->id]);
     }
+
+    public function test_transfer_create_auto_submits_approval_when_workflow_active(): void
+    {
+        $siteA1 = Site::find($this->assetA->site_id);
+        $siteA2 = Site::create(['tenant_id' => $this->a->id, 'name' => 'Site Tujuan', 'code' => 'SITE-A2']);
+        $payload = ['asset_ids' => [$this->assetA->id], 'from_site_id' => $siteA1->id, 'to_site_id' => $siteA2->id];
+
+        Sanctum::actingAs($this->karyawanA);
+        // tanpa workflow / hanya workflow nonaktif atau milik tenant lain -> tidak ada ApprovalRequest
+        $this->postJson('/api/transfers', $payload)->assertCreated();
+        ApprovalWorkflow::create(['tenant_id' => $this->a->id, 'request_type' => 'transfer', 'name' => 'WF Off', 'is_active' => false]);
+        ApprovalWorkflow::create(['tenant_id' => $this->b->id, 'request_type' => 'transfer', 'name' => 'WF B', 'is_active' => true]);
+        $this->postJson('/api/transfers', $payload)->assertCreated();
+        $this->assertSame(0, ApprovalRequest::withoutGlobalScopes()->count());
+
+        $wf = ApprovalWorkflow::create(['tenant_id' => $this->a->id, 'request_type' => 'transfer', 'name' => 'WF On', 'is_active' => true]);
+        ApprovalWorkflowStep::create(['workflow_id' => $wf->id, 'step_order' => 1, 'approver_type' => 'role', 'approver_value' => 'teknisi']);
+        $this->postJson('/api/transfers', $payload)->assertCreated();
+
+        $req = ApprovalRequest::withoutGlobalScopes()->sole();
+        $transfer = Transfer::withoutGlobalScopes()->findOrFail($req->approvable_id);
+        $this->assertSame($wf->id, $req->workflow_id);
+        $this->assertSame($this->karyawanA->id, $req->requester_id);
+        $this->assertSame('Pending', $req->status);
+        $this->assertSame(1, $req->current_step);
+        $this->assertSame('Draft', $transfer->status);
+
+        // teknisi approve -> transfer Approved; reject -> tetap Draft
+        ApprovalRequest::create([
+            'tenant_id' => $this->a->id, 'workflow_id' => $wf->id,
+            'approvable_type' => Transfer::class, 'approvable_id' => $transfer->id,
+            'requester_id' => $this->karyawanA->id, 'current_step' => 1, 'status' => 'Pending',
+        ]);
+        $second = ApprovalRequest::withoutGlobalScopes()->latest('id')->firstOrFail();
+
+        Sanctum::actingAs($this->teknisiA);
+        $this->getJson('/api/approvals/pending')->assertOk()->assertJsonCount(2);
+        $this->postJson("/api/approvals/{$req->id}/decide", ['action' => 'Approve'])->assertOk();
+        $this->assertSame('Approved', $transfer->fresh()->status);
+
+        $this->postJson("/api/approvals/{$second->id}/decide", ['action' => 'Reject'])->assertOk();
+        $this->assertSame('Rejected', $second->fresh()->status);
+        $this->assertSame('Approved', $transfer->fresh()->status);
+    }
 }

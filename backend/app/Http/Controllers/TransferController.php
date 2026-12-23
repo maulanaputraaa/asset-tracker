@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Models\Asset;
 use App\Models\Transfer;
 use App\Models\LocationHistory;
+use App\Models\ApprovalWorkflow;
+use App\Models\ApprovalRequest;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -43,6 +45,10 @@ class TransferController extends Controller
             }
         }
 
+        $workflow = ApprovalWorkflow::whereRaw('LOWER(request_type) = ?', ['transfer'])
+            ->where('is_active', true)
+            ->first();
+
         DB::beginTransaction();
         try {
             foreach ($request->asset_ids as $assetId) {
@@ -61,6 +67,19 @@ class TransferController extends Controller
                 $transfer->update([
                     'transfer_number' => 'TRF-' . now()->format('Ymd') . '-' . str_pad((string) $transfer->id, 5, '0', STR_PAD_LEFT),
                 ]);
+
+                // Transfer yang butuh persetujuan: approval menentukan status Approved; reject membiarkan Draft.
+                if ($workflow) {
+                    ApprovalRequest::create([
+                        'tenant_id' => $request->user()->tenant_id,
+                        'workflow_id' => $workflow->id,
+                        'approvable_type' => Transfer::class,
+                        'approvable_id' => $transfer->id,
+                        'requester_id' => $request->user()->id,
+                        'current_step' => 1,
+                        'status' => 'Pending',
+                    ]);
+                }
             }
 
             DB::commit();

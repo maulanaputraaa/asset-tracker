@@ -21,4 +21,13 @@ void main() {
     expect(apiErrorMessage(403, {'message': 'You cannot approve your own request.'}), 'You cannot approve your own request.');
     expect(apiErrorMessage(500, {}), 'Terjadi kesalahan (500).');
   });
+
+  test('restoreSession memulihkan token dan user', () {
+    final api = ApiClient();
+    expect(api.isLoggedIn, isFalse);
+    api.restoreSession('tok', 'Admin', 'admin');
+    expect(api.isLoggedIn, isTrue);
+    expect(api.token, 'tok');
+    expect(api.userRole, 'admin');
+  });
 }

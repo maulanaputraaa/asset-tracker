@@ -41,6 +41,13 @@ class ApiClient {
   String? userRole;
 
   bool get isLoggedIn => _token != null;
+  String? get token => _token;
+
+  void restoreSession(String token, String? name, String? role) {
+    _token = token;
+    userName = name;
+    userRole = role;
+  }
 
   Future<dynamic> _send(String method, String path, {Object? body, Map<String, String>? query}) async {
     var uri = Uri.parse('$baseUrl$path');

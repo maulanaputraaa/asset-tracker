@@ -2,15 +2,20 @@ import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatf
 import 'package:flutter/semantics.dart' show SemanticsBinding;
 import 'package:material_ui/material_ui.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
 
-void main() {
-  if (kIsWeb) {
-    WidgetsFlutterBinding.ensureInitialized();
-    SemanticsBinding.instance.ensureSemantics();
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  if (kIsWeb) SemanticsBinding.instance.ensureSemantics();
+  final prefs = await SharedPreferences.getInstance();
+  final api = ApiClient();
+  final token = prefs.getString('aets_token');
+  if (token != null) {
+    api.restoreSession(token, prefs.getString('aets_user_name'), prefs.getString('aets_user_role'));
   }
-  runApp(const AetsApp());
+  runApp(AetsApp(client: api, prefs: prefs));
 }
 
 /// Kamera hanya dipakai di platform yang didukung mobile_scanner; sisanya lewat input kode.
@@ -21,9 +26,10 @@ bool get cameraSupported =>
     defaultTargetPlatform == TargetPlatform.macOS;
 
 class AetsApp extends StatefulWidget {
-  const AetsApp({super.key, this.client});
+  const AetsApp({super.key, this.client, this.prefs});
 
   final ApiClient? client;
+  final SharedPreferences? prefs;
 
   @override
   State<AetsApp> createState() => _AetsAppState();
@@ -32,14 +38,41 @@ class AetsApp extends StatefulWidget {
 class _AetsAppState extends State<AetsApp> {
   late final ApiClient api = widget.client ?? ApiClient();
 
+  Future<void> _persistSession() async {
+    final prefs = widget.prefs;
+    if (prefs == null) return;
+    final token = api.token;
+    if (token == null) {
+      await prefs.remove('aets_token');
+      await prefs.remove('aets_user_name');
+      await prefs.remove('aets_user_role');
+    } else {
+      await prefs.setString('aets_token', token);
+      await prefs.setString('aets_user_name', api.userName ?? '');
+      await prefs.setString('aets_user_role', api.userRole ?? '');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'AETS Mobile',
       theme: ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: Colors.teal)),
       home: api.isLoggedIn
-          ? AssetsPage(api: api, onLoggedOut: () => setState(() {}))
-          : LoginPage(api: api, onLoggedIn: () => setState(() {})),
+          ? AssetsPage(
+              api: api,
+              onLoggedOut: () {
+                _persistSession();
+                setState(() {});
+              },
+            )
+          : LoginPage(
+              api: api,
+              onLoggedIn: () {
+                _persistSession();
+                setState(() {});
+              },
+            ),
     );
   }
 }
