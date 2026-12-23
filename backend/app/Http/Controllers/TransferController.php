@@ -107,6 +107,12 @@ class TransferController extends Controller
             return response()->json(['message' => 'Cannot modify transfer after dispatch.'], 422);
         }
 
+        // Bila workflow transfer aktif, status Approved hanya boleh lewat approval.
+        if ($request->input('status') === 'Approved'
+            && ApprovalWorkflow::whereRaw('LOWER(request_type) = ?', ['transfer'])->where('is_active', true)->exists()) {
+            return response()->json(['message' => 'Transfer requires approval workflow.'], 422);
+        }
+
         $transfer->update($request->only(['status', 'reason']));
 
         return response()->json($transfer);

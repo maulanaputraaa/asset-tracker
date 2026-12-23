@@ -585,5 +585,15 @@ class TenantIsolationRbacTest extends TestCase
         $this->postJson("/api/approvals/{$second->id}/decide", ['action' => 'Reject'])->assertOk();
         $this->assertSame('Rejected', $second->fresh()->status);
         $this->assertSame('Approved', $transfer->fresh()->status);
+
+        // Patch langsung Draft -> Approved ditolak selama workflow aktif
+        $third = Transfer::create([
+            'tenant_id' => $this->a->id, 'asset_id' => $this->assetA->id,
+            'from_site_id' => $siteA1->id, 'to_site_id' => $siteA2->id,
+            'requested_by' => $this->karyawanA->id, 'status' => 'Draft',
+        ]);
+        $this->patchJson("/api/transfers/{$third->id}", ['status' => 'Approved'])
+            ->assertStatus(422)->assertJsonPath('message', 'Transfer requires approval workflow.');
+        $this->assertSame('Draft', $third->fresh()->status);
     }
 }
