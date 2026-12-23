@@ -299,7 +299,7 @@ class TenantIsolationRbacTest extends TestCase
         $this->assertSame('Draft', $transfer->status);
 
         $workflow = ApprovalWorkflow::create(['tenant_id' => $this->a->id, 'request_type' => 'Transfer', 'name' => 'WF Transfer', 'is_active' => true]);
-        ApprovalWorkflowStep::create(['workflow_id' => $workflow->id, 'step_order' => 1, 'approver_type' => 'role', 'approver_value' => 'admin']);
+        ApprovalWorkflowStep::create(['workflow_id' => $workflow->id, 'step_order' => 1, 'approver_type' => 'role', 'approver_value' => 'teknisi']);
         $req = ApprovalRequest::create([
             'tenant_id' => $this->a->id, 'workflow_id' => $workflow->id,
             'approvable_type' => Transfer::class, 'approvable_id' => $transfer->id,
@@ -313,12 +313,78 @@ class TenantIsolationRbacTest extends TestCase
         $this->postJson("/api/transfers/{$transfer->id}/dispatch")->assertOk();
     }
 
+    public function test_approval_workflow_admin_configuration_multilevel(): void
+    {
+        Sanctum::actingAs($this->teknisiA);
+        $this->getJson('/api/approval-workflows')->assertForbidden();
+
+        Sanctum::actingAs($this->adminA);
+        $res = $this->postJson('/api/approval-workflows', [
+            'request_type' => 'Transfer', 'name' => 'Transfer 2 tingkat', 'is_active' => true,
+            'steps' => [
+                ['step_order' => 1, 'approver_type' => 'role', 'approver_value' => 'teknisi'],
+                ['step_order' => 2, 'approver_type' => 'role', 'approver_value' => 'teknisi'],
+            ],
+        ])->assertCreated();
+        $this->assertCount(2, $res->json('steps'));
+
+        // Workflow aktif baru menggantikan yang lama untuk tipe sama.
+        $res2 = $this->postJson('/api/approval-workflows', [
+            'request_type' => 'Transfer', 'name' => 'Transfer 1 tingkat', 'is_active' => true,
+            'steps' => [['step_order' => 1, 'approver_type' => 'role', 'approver_value' => 'teknisi']],
+        ])->assertCreated();
+        $this->assertFalse(ApprovalWorkflow::find($res->json('id'))->is_active);
+
+        $this->putJson('/api/approval-workflows/' . $res2->json('id'), [
+            'request_type' => 'Transfer', 'name' => 'Transfer 3 tingkat',
+            'steps' => [
+                ['step_order' => 1, 'approver_type' => 'role', 'approver_value' => 'teknisi'],
+                ['step_order' => 2, 'approver_type' => 'role', 'approver_value' => 'teknisi'],
+                ['step_order' => 3, 'approver_type' => 'role', 'approver_value' => 'teknisi'],
+            ],
+        ])->assertOk()->assertJsonCount(3, 'steps');
+
+        $this->deleteJson('/api/approval-workflows/' . $res2->json('id'))->assertOk();
+        $this->assertDatabaseMissing('approval_workflows', ['id' => $res2->json('id')]);
+        $this->assertDatabaseMissing('approval_workflow_steps', ['workflow_id' => $res2->json('id')]);
+    }
+
+    public function test_asset_report_exports_pdf_and_excel(): void
+    {
+        Sanctum::actingAs($this->adminA);
+
+        $pdf = $this->get('/api/reports/assets/pdf');
+        $pdf->assertOk();
+        $this->assertStringContainsString('application/pdf', $pdf->headers->get('content-type'));
+
+        $xlsx = $this->get('/api/reports/assets/excel');
+        $xlsx->assertOk();
+        $this->assertStringContainsString('spreadsheetml', $xlsx->headers->get('content-type'));
+    }
+
+    public function test_approval_step_rejects_wrong_role(): void
+    {
+        $workflow = ApprovalWorkflow::create(['tenant_id' => $this->a->id, 'request_type' => 'Asset', 'name' => 'WF Admin Saja', 'is_active' => true]);
+        ApprovalWorkflowStep::create(['workflow_id' => $workflow->id, 'step_order' => 1, 'approver_type' => 'role', 'approver_value' => 'admin']);
+        $req = ApprovalRequest::create([
+            'tenant_id' => $this->a->id, 'workflow_id' => $workflow->id,
+            'approvable_type' => Asset::class, 'approvable_id' => $this->assetA->id,
+            'requester_id' => $this->karyawanA->id, 'current_step' => 1, 'status' => 'Pending',
+        ]);
+
+        Sanctum::actingAs($this->teknisiA);
+        $this->postJson("/api/approvals/{$req->id}/decide", ['action' => 'Approve'])->assertForbidden();
+
+        Sanctum::actingAs($this->adminA);
+        $this->postJson("/api/approvals/{$req->id}/decide", ['action' => 'Approve'])->assertOk();
+    }
+
     public function test_approval_decision_broadcasts_tenant_notification(): void
     {
         Event::fake([TenantNotification::class]);
 
         $workflow = ApprovalWorkflow::create(['tenant_id' => $this->a->id, 'request_type' => 'Asset', 'name' => 'WF Real-time', 'is_active' => true]);
-        ApprovalWorkflowStep::create(['workflow_id' => $workflow->id, 'step_order' => 1, 'approver_type' => 'role', 'approver_value' => 'admin']);
+        ApprovalWorkflowStep::create(['workflow_id' => $workflow->id, 'step_order' => 1, 'approver_type' => 'role', 'approver_value' => 'teknisi']);
         $req = ApprovalRequest::create([
             'tenant_id' => $this->a->id, 'workflow_id' => $workflow->id,
             'approvable_type' => Asset::class, 'approvable_id' => $this->assetA->id,
@@ -335,8 +401,8 @@ class TenantIsolationRbacTest extends TestCase
     public function test_approval_multistep_reject_and_request_changes(): void
     {
         $workflow = ApprovalWorkflow::create(['tenant_id' => $this->a->id, 'request_type' => 'Asset', 'name' => 'WF 2 Step', 'is_active' => true]);
-        ApprovalWorkflowStep::create(['workflow_id' => $workflow->id, 'step_order' => 1, 'approver_type' => 'role', 'approver_value' => 'admin']);
-        ApprovalWorkflowStep::create(['workflow_id' => $workflow->id, 'step_order' => 2, 'approver_type' => 'role', 'approver_value' => 'admin']);
+        ApprovalWorkflowStep::create(['workflow_id' => $workflow->id, 'step_order' => 1, 'approver_type' => 'role', 'approver_value' => 'teknisi']);
+        ApprovalWorkflowStep::create(['workflow_id' => $workflow->id, 'step_order' => 2, 'approver_type' => 'role', 'approver_value' => 'teknisi']);
 
         $make = fn () => ApprovalRequest::create([
             'tenant_id' => $this->a->id, 'workflow_id' => $workflow->id,
@@ -382,7 +448,7 @@ class TenantIsolationRbacTest extends TestCase
         $this->assertSame('Open', $wo['status']);
 
         $workflow = ApprovalWorkflow::create(['tenant_id' => $this->a->id, 'request_type' => 'WorkOrder', 'name' => 'WF WO', 'is_active' => true]);
-        ApprovalWorkflowStep::create(['workflow_id' => $workflow->id, 'step_order' => 1, 'approver_type' => 'role', 'approver_value' => 'admin']);
+        ApprovalWorkflowStep::create(['workflow_id' => $workflow->id, 'step_order' => 1, 'approver_type' => 'role', 'approver_value' => 'teknisi']);
         $req = ApprovalRequest::create([
             'tenant_id' => $this->a->id, 'workflow_id' => $workflow->id,
             'approvable_type' => WorkOrder::class, 'approvable_id' => $wo['id'],
@@ -459,7 +525,7 @@ class TenantIsolationRbacTest extends TestCase
             'tenant_id' => $this->a->id, 'request_type' => 'Asset', 'name' => 'WF Aset', 'is_active' => true,
         ]);
         ApprovalWorkflowStep::create([
-            'workflow_id' => $workflow->id, 'step_order' => 1, 'approver_type' => 'role', 'approver_value' => 'admin',
+            'workflow_id' => $workflow->id, 'step_order' => 1, 'approver_type' => 'role', 'approver_value' => 'teknisi',
         ]);
         $req = ApprovalRequest::create([
             'tenant_id' => $this->a->id, 'workflow_id' => $workflow->id,

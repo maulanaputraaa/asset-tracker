@@ -19,6 +19,8 @@ use App\Http\Controllers\MaintenanceScheduleController;
 use App\Http\Controllers\BudgetController;
 use App\Http\Controllers\DamageReportController;
 use App\Http\Controllers\LocationHistoryController;
+use App\Http\Controllers\ReportController;
+use App\Http\Controllers\ApprovalWorkflowController;
 
 // Public routes (login/register)
 Route::post('/login', [AuthController::class, 'login'])->name('login');
@@ -39,6 +41,10 @@ Route::middleware(['auth:sanctum', 'tenant'])->group(function () {
     Route::post('assets/{asset}/qr-generate', [AssetController::class, 'generateQr']);
     Route::get('assets/{asset}/label', [AssetController::class, 'label']);
     Route::post('assets/{asset}/check-out', [AssetController::class, 'checkOut']);
+    Route::get('reports/assets/pdf', [ReportController::class, 'assetsPdf']);
+    Route::get('reports/assets/excel', [ReportController::class, 'assetsExcel']);
+    Route::apiResource('approval-workflows', ApprovalWorkflowController::class)->parameters(['approval-workflows' => 'approvalWorkflow'])
+        ->only(['index', 'store', 'update', 'destroy'])->middleware('role:admin');
     Route::post('assets/{asset}/check-in', [AssetController::class, 'checkIn']);
     Route::post('qr/resolve', [AssetController::class, 'resolveQr']);
     Route::get('assets/{asset}/tco', [CostEntryController::class, 'tco']);

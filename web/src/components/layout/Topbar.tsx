@@ -22,6 +22,7 @@ const TITLES: Record<string, string> = {
   'damage-reports': 'Laporan Kerusakan',
   'stock-opnames': 'Stock Opname',
   approvals: 'Approval',
+  'approval-workflows': 'Workflow Approval',
   costs: 'Biaya Aset',
   budgets: 'Anggaran',
   schedules: 'Jadwal Maintenance',

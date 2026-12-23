@@ -39,6 +39,19 @@ class ApprovalController extends Controller
             return response()->json(['message' => 'You cannot approve your own request.'], 403);
         }
 
+        // FR-6A: approver step harus cocok dengan konfigurasi workflow (role atau user ID).
+        $currentStep = ApprovalWorkflowStep::where('workflow_id', $approvalRequest->workflow_id)
+            ->where('step_order', $approvalRequest->current_step)
+            ->first();
+        if ($currentStep) {
+            $allowed = $currentStep->approver_type === 'role'
+                ? $actor->role === $currentStep->approver_value
+                : (int) $actor->id === (int) $currentStep->approver_value;
+            if (! $allowed) {
+                return response()->json(['message' => 'You are not the approver for this step.'], 403);
+            }
+        }
+
         ApprovalAction::create([
             'approval_request_id' => $approvalRequest->id,
             'approver_id' => $actor->id,

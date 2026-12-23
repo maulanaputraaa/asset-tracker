@@ -83,6 +83,20 @@ class DatabaseSeeder extends Seeder
         Department::firstOrCreate(['code' => 'PRD'], ['name' => 'Produksi', 'tenant_id' => $tenant->id]);
         Department::firstOrCreate(['code' => 'FIN'], ['name' => 'Finance', 'tenant_id' => $tenant->id]);
 
+        // 7. Workflow approval transfer 2 tingkat (default)
+        $existing = \App\Models\ApprovalWorkflow::withoutTenantScope()->where('tenant_id', $tenant->id)
+            ->whereRaw('LOWER(request_type) = ?', ['transfer'])->where('is_active', true)->first();
+        if (! $existing) {
+            $wf = \App\Models\ApprovalWorkflow::create([
+                'tenant_id' => $tenant->id, 'request_type' => 'Transfer',
+                'name' => 'Transfer 2 Tingkat', 'is_active' => true,
+            ]);
+            $wf->steps()->createMany([
+                ['step_order' => 1, 'approver_type' => 'role', 'approver_value' => 'teknisi'],
+                ['step_order' => 2, 'approver_type' => 'role', 'approver_value' => 'admin'],
+            ]);
+        }
+
         echo "Seed complete.\n";
     }
 }

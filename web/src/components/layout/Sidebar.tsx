@@ -59,6 +59,7 @@ const navGroups: { label: string; items: NavItem[] }[] = [
       { label: 'Laporan Kerusakan', href: '/damage-reports', icon: <AlertTriangle className="size-4" /> },
       { label: 'Stock Opname', href: '/stock-opnames', icon: <ClipboardList className="size-4" /> },
       { label: 'Approval', href: '/approvals', icon: <CheckCircle className="size-4" /> },
+      { label: 'Workflow Approval', href: '/approval-workflows', icon: <CheckCircle className="size-4" />, roles: ['admin'] },
       { label: 'Biaya Aset', href: '/costs', icon: <Receipt className="size-4" /> },
       { label: 'Anggaran', href: '/budgets', icon: <Wallet className="size-4" /> },
       { label: 'Jadwal Maintenance', href: '/schedules', icon: <CalendarClock className="size-4" /> },
