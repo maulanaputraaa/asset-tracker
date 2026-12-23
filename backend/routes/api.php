@@ -26,6 +26,9 @@ Route::post('/register', [AuthController::class, 'register']);
 
 // Protected routes (butuh Sanctum token + tenant context)
 Route::middleware(['auth:sanctum', 'tenant'])->group(function () {
+    // Auth kanal privat Reverb: web kirim token Bearer ke sini (bukan session cookie).
+    Route::post('/broadcasting/auth', fn (\Illuminate\Http\Request $request) => \Illuminate\Support\Facades\Broadcast::auth($request));
+
     // Auth
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::get('/me', [AuthController::class, 'me']);

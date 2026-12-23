@@ -43,6 +43,7 @@ php artisan key:generate
 # set DB_DATABASE=asset_tracker, DB_USERNAME=root, DB_PASSWORD= (sesuai MySQL lokal)
 php artisan migrate --seed
 php artisan serve --port=8011
+php artisan reverb:start --host=127.0.0.1 --port=8080   # WebSocket notifikasi real-time
 ```
 
 Web (port 3000):
@@ -52,6 +53,9 @@ cd web
 npm ci
 # .env.local:
 #   NEXT_PUBLIC_API_URL=http://127.0.0.1:8011/api
+#   NEXT_PUBLIC_TENANT_ID=1
+#   NEXT_PUBLIC_REVERB_WS=ws://127.0.0.1:8080
+#   NEXT_PUBLIC_REVERB_KEY=aetslocal
 npm run dev
 ```
 
@@ -61,7 +65,7 @@ Buka `http://localhost:3000` (landing publik), lalu `/login` dengan akun demo.
 
 ```powershell
 cd backend
-php artisan test        # 22 test, 160 assertion — butuh DB MySQL asset_tracker_test
+php artisan test        # 23 test, 162 assertion — butuh DB MySQL asset_tracker_test
 ```
 
 `backend/phpunit.xml` memakai koneksi MySQL `asset_tracker_test` (bukan `:memory:`). Buat database kosong sebelum menjalankan test:

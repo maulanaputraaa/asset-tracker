@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Events\TenantNotification;
 use App\Models\ApprovalRequest;
 use App\Models\ApprovalAction;
 use App\Models\ApprovalWorkflowStep;
@@ -54,6 +55,8 @@ class ApprovalController extends Controller
             $approvalRequest->update([
                 'status' => $request->action === 'RequestChanges' ? 'Changes Requested' : 'Rejected',
             ]);
+            $this->notify($approvalRequest, $request->action === 'RequestChanges' ? 'Perubahan diminta' : 'Approval ditolak',
+                $request->comment ?: 'Pengajuan #' . $approvalRequest->id . ' oleh ' . $actor->name . '.');
 
             return response()->json(['message' => ucfirst(strtolower($request->action)) . '.']);
         }
@@ -65,6 +68,7 @@ class ApprovalController extends Controller
         if ($step) {
             $approvedStep = $approvalRequest->current_step;
             $approvalRequest->update(['current_step' => $approvedStep + 1]);
+            $this->notify($approvalRequest, 'Menunggu approval', 'Pengajuan #' . $approvalRequest->id . ' lanjut ke step ' . ($approvedStep + 1) . '.');
 
             return response()->json(['message' => 'Step ' . $approvedStep . ' approved. Next step pending.']);
         }
@@ -75,8 +79,14 @@ class ApprovalController extends Controller
         ]);
 
         $this->executePostApproval($approvalRequest);
+        $this->notify($approvalRequest, 'Approval selesai', 'Pengajuan #' . $approvalRequest->id . ' disetujui.');
 
         return response()->json(['message' => 'Fully approved. Action executed.']);
+    }
+
+    protected function notify(ApprovalRequest $request, string $title, string $message): void
+    {
+        broadcast(new TenantNotification((int) $request->tenant_id, $title, $message));
     }
 
     protected function executePostApproval(ApprovalRequest $request): void

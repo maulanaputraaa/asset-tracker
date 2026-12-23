@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Events\TenantNotification;
 use App\Models\ApprovalAction;
 use App\Models\ApprovalRequest;
 use App\Models\ApprovalWorkflow;
@@ -17,6 +18,7 @@ use App\Models\Site;
 use App\Models\Tenant;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Hash;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
@@ -309,6 +311,25 @@ class TenantIsolationRbacTest extends TestCase
 
         $this->assertSame('Approved', $transfer->fresh()->status, 'Approval tidak meng-approve transfer');
         $this->postJson("/api/transfers/{$transfer->id}/dispatch")->assertOk();
+    }
+
+    public function test_approval_decision_broadcasts_tenant_notification(): void
+    {
+        Event::fake([TenantNotification::class]);
+
+        $workflow = ApprovalWorkflow::create(['tenant_id' => $this->a->id, 'request_type' => 'Asset', 'name' => 'WF Real-time', 'is_active' => true]);
+        ApprovalWorkflowStep::create(['workflow_id' => $workflow->id, 'step_order' => 1, 'approver_type' => 'role', 'approver_value' => 'admin']);
+        $req = ApprovalRequest::create([
+            'tenant_id' => $this->a->id, 'workflow_id' => $workflow->id,
+            'approvable_type' => Asset::class, 'approvable_id' => $this->assetA->id,
+            'requester_id' => $this->adminA->id, 'current_step' => 1, 'status' => 'Pending',
+        ]);
+
+        Sanctum::actingAs($this->teknisiA);
+        $this->postJson("/api/approvals/{$req->id}/decide", ['action' => 'Approve'])->assertOk();
+
+        Event::assertDispatched(TenantNotification::class,
+            fn (TenantNotification $e) => $e->tenantId === (int) $this->a->id && $e->title === 'Approval selesai');
     }
 
     public function test_approval_multistep_reject_and_request_changes(): void

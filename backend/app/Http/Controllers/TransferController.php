@@ -90,6 +90,11 @@ class TransferController extends Controller
 
             DB::commit();
 
+            if ($workflow) {
+                broadcast(new \App\Events\TenantNotification((int) $request->user()->tenant_id, 'Transfer baru',
+                    count($request->asset_ids) . ' aset menunggu persetujuan transfer.'));
+            }
+
             return response()->json(['message' => 'Transfers created.'], 201);
         } catch (\Exception $e) {
             DB::rollBack();
