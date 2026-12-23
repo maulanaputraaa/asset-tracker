@@ -78,7 +78,7 @@ npx tsc --noEmit
 npm run build
 ```
 
-CI (`.github/workflows/ci.yml`): job `backend` (MySQL 8 service, PHP 8.4, `php artisan test`), job `web` (Node 22, `npm ci`, `tsc`, `vitest`, `npm run build`), dan job `mobile` (Flutter 3.50.3, `flutter analyze`, `flutter test`) jalan di setiap push/PR.
+CI (`.github/workflows/ci.yml`): job `backend` (MySQL 8 service, PHP 8.4, `php artisan test`), job `web` (Node 22, `npm ci`, `tsc`, `vitest`, `npm run build`), dan job `mobile` (Flutter 3.50.3, `flutter analyze`, `flutter test`, `flutter build web`) jalan di setiap push/PR.
 
 ## Alur demo transfer (AC10)
 
