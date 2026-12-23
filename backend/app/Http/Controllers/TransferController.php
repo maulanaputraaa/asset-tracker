@@ -19,7 +19,13 @@ class TransferController extends Controller
         $query = Transfer::with(['asset', 'fromSite', 'toSite', 'requester'])
             ->when($request->status, fn($q) => $q->where('status', $request->status));
 
-        return response()->json($query->latest()->paginate($request->input('per_page', 15)));
+        $page = $query->latest()->paginate($request->input('per_page', 15));
+        // UI menyembunyikan tombol Setujui bila approval workflow transfer aktif.
+        $requiresApproval = ApprovalWorkflow::whereRaw('LOWER(request_type) = ?', ['transfer'])
+            ->where('is_active', true)->exists();
+        $page->getCollection()->each(fn($t) => $t->setAttribute('requires_approval', $requiresApproval));
+
+        return response()->json($page);
     }
 
     public function store(Request $request): JsonResponse

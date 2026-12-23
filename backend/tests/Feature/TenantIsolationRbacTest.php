@@ -552,6 +552,7 @@ class TenantIsolationRbacTest extends TestCase
         Sanctum::actingAs($this->karyawanA);
         // tanpa workflow / hanya workflow nonaktif atau milik tenant lain -> tidak ada ApprovalRequest
         $this->postJson('/api/transfers', $payload)->assertCreated();
+        $this->getJson('/api/transfers')->assertJsonPath('data.0.requires_approval', false);
         ApprovalWorkflow::create(['tenant_id' => $this->a->id, 'request_type' => 'transfer', 'name' => 'WF Off', 'is_active' => false]);
         ApprovalWorkflow::create(['tenant_id' => $this->b->id, 'request_type' => 'transfer', 'name' => 'WF B', 'is_active' => true]);
         $this->postJson('/api/transfers', $payload)->assertCreated();
@@ -595,5 +596,7 @@ class TenantIsolationRbacTest extends TestCase
         $this->patchJson("/api/transfers/{$third->id}", ['status' => 'Approved'])
             ->assertStatus(422)->assertJsonPath('message', 'Transfer requires approval workflow.');
         $this->assertSame('Draft', $third->fresh()->status);
+        $this->getJson('/api/transfers')->assertJsonPath('data.0.requires_approval', true);
+        $this->patchJson("/api/transfers/{$third->id}", ['status' => 'Cancelled'])->assertOk();
     }
 }

@@ -7,6 +7,7 @@ export interface Transfer {
     to_location_id?: number;
     dispatched_at?: string;
     received_at?: string;
+    requires_approval?: boolean;
     asset?: {
         id: number;
         asset_code: string;

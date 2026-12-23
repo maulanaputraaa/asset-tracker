@@ -111,7 +111,7 @@ export default function TransfersPage() {
                             </div>
                             <p className="mt-1 text-xs text-muted-foreground">{t.reason || '-'}</p>
                             <div className="mt-2 flex gap-2">
-                                {t.status === 'Draft' && (
+                                {t.status === 'Draft' && !t.requires_approval && (
                                     <Button variant="outline" onClick={() => run(updateMut.mutateAsync({ id: t.id, status: 'Approved' }), 'Transfer disetujui')}>Setujui</Button>
                                 )}
                                 {t.status === 'Approved' && (
