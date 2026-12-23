@@ -1,4 +1,4 @@
-import 'package:aets_mobile/api.dart';
+import 'package:aets_mobile/core/api_client.dart';
 import 'package:aets_mobile/main.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';

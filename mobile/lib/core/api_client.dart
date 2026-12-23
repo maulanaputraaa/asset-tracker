@@ -3,36 +3,11 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
-const apiBaseUrl = String.fromEnvironment('API_URL', defaultValue: 'http://127.0.0.1:8011/api');
+import 'constants.dart';
+import 'errors.dart';
+import 'offline_queue.dart';
 
-class ApiException implements Exception {
-  ApiException(this.message);
-  final String message;
-
-  @override
-  String toString() => message;
-}
-
-String apiErrorMessage(int status, dynamic json) {
-  if (json is Map && json['errors'] is Map) {
-    final errors = json['errors'] as Map;
-    if (errors.isNotEmpty) {
-      final first = errors.values.first;
-      if (first is List && first.isNotEmpty) return first.first.toString();
-    }
-  }
-  if (json is Map && json['message'] is String && (json['message'] as String).isNotEmpty) {
-    return json['message'] as String;
-  }
-  return 'Terjadi kesalahan ($status).';
-}
-
-/// Ambil payload QR `aets://asset/{slug}/{uuid}?s=...` dari teks hasil scan kamera.
-String? qrPayloadFrom(String raw) {
-  final match = RegExp(r'aets://asset/[^/\s]+/[0-9a-fA-F-]{36}(\?s=[^\s]+)?').firstMatch(raw.trim());
-  return match?.group(0);
-}
-
+/// Satu-satunya pintu HTTP ke backend AETS (kontrak API tidak berubah).
 class ApiClient {
   ApiClient({this.baseUrl = apiBaseUrl});
 
@@ -40,59 +15,21 @@ class ApiClient {
   String? _token;
   String? userName;
   String? userRole;
-  SharedPreferences? _prefs;
-
-  static const _outboxKey = 'aets_outbox';
+  OfflineQueue? _queue;
 
   bool get isLoggedIn => _token != null;
   String? get token => _token;
 
   /// Antrean offline butuh prefs; tanpa prefs (unit test) aksi langsung ke jaringan.
-  void attachPrefs(SharedPreferences prefs) => _prefs = prefs;
+  void attachPrefs(SharedPreferences prefs) => _queue = OfflineQueue(prefs);
 
-  int get pendingCount {
-    final raw = _prefs?.getString(_outboxKey);
-    if (raw == null) return 0;
-    try {
-      return (jsonDecode(raw) as List).length;
-    } catch (_) {
-      return 0;
-    }
-  }
-
-  List<Map<String, dynamic>> _outbox() {
-    final raw = _prefs?.getString(_outboxKey);
-    if (raw == null) return [];
-    try {
-      return (jsonDecode(raw) as List).cast<Map<String, dynamic>>();
-    } catch (_) {
-      return [];
-    }
-  }
+  int get pendingCount => _queue?.length ?? 0;
 
   /// Kirim ulang antrean offline berurutan; berhenti di error jaringan, buang item ditolak server (4xx).
   Future<int> syncPending() async {
-    final prefs = _prefs;
-    if (prefs == null) return 0;
-    final queue = _outbox();
-    var sent = 0;
-    while (queue.isNotEmpty) {
-      final item = queue.first;
-      try {
-        await _send(item['method'] as String, item['path'] as String, body: item['body']);
-        sent++;
-      } on ApiException catch (e) {
-        if (e.message == 'Tidak bisa terhubung ke server.') break;
-      }
-      queue.removeAt(0);
-      await prefs.setString(_outboxKey, jsonEncode(queue));
-    }
-    return sent;
-  }
-
-  Future<void> _enqueue(String method, String path, Object? body) async {
-    final queue = _outbox()..add({'method': method, 'path': path, 'body': body});
-    await _prefs!.setString(_outboxKey, jsonEncode(queue));
+    final queue = _queue;
+    if (queue == null) return 0;
+    return queue.flush((method, path, body) => _send(method, path, body: body));
   }
 
   void restoreSession(String token, String? name, String? role) {
@@ -115,11 +52,11 @@ class ApiClient {
       if (body != null) req.body = jsonEncode(body);
       res = await http.Response.fromStream(await req.send());
     } catch (_) {
-      if (offline && method == 'POST' && _prefs != null) {
-        await _enqueue(method, path, body);
+      if (offline && method == 'POST' && _queue != null) {
+        await _queue!.add(method, path, body);
         return {'queued': true};
       }
-      throw ApiException('Tidak bisa terhubung ke server.');
+      throw ApiException(networkErrorMessage);
     }
     dynamic json;
     try {
@@ -205,11 +142,4 @@ class ApiClient {
 
   Future<Map<String, dynamic>> finalizeOpname(int id) async =>
       await _send('POST', '/stock-opnames/$id/finalize') as Map<String, dynamic>;
-}
-
-/// UUID aset dari payload QR `aets://asset/{slug}/{uuid}?...` — dipakai opname offline tanpa resolve server.
-String? assetUuidFrom(String raw) {
-  final payload = qrPayloadFrom(raw);
-  if (payload == null) return null;
-  return RegExp(r'[0-9a-fA-F-]{36}').firstMatch(payload)?.group(0);
 }

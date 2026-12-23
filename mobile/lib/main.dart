@@ -1,12 +1,14 @@
 import 'dart:async' show unawaited;
 
-import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform, kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/semantics.dart' show SemanticsBinding;
 import 'package:material_ui/material_ui.dart';
-import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'api.dart';
+import 'core/api_client.dart';
+import 'core/errors.dart';
+import 'core/platform.dart';
+import 'features/scan/scan.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -21,13 +23,6 @@ Future<void> main() async {
   if (api.isLoggedIn) unawaited(api.syncPending());
   runApp(AetsApp(client: api, prefs: prefs));
 }
-
-/// Kamera hanya dipakai di platform yang didukung mobile_scanner; sisanya lewat input kode.
-bool get cameraSupported =>
-    kIsWeb ||
-    defaultTargetPlatform == TargetPlatform.android ||
-    defaultTargetPlatform == TargetPlatform.iOS ||
-    defaultTargetPlatform == TargetPlatform.macOS;
 
 class AetsApp extends StatefulWidget {
   const AetsApp({super.key, this.client, this.prefs});
@@ -214,35 +209,13 @@ class _AssetsPageState extends State<AssetsPage> {
   }
 
   Future<void> _manualLookup() async {
-    final ctrl = TextEditingController();
-    final code = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Cari aset'),
-        content: TextField(
-          controller: ctrl,
-          autofocus: true,
-          decoration: const InputDecoration(hintText: 'Kode aset, serial, atau UUID'),
-          onSubmitted: (v) => Navigator.pop(ctx, v),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Batal')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, ctrl.text), child: const Text('Cari')),
-        ],
-      ),
-    );
-    if (code == null || code.trim().isEmpty || !mounted) return;
-    try {
-      final asset = await widget.api.findByCode(code);
-      if (!mounted) return;
-      await Navigator.push(context, MaterialPageRoute(builder: (_) => AssetDetailPage(api: widget.api, id: asset['id'] as int)));
-    } on ApiException catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
-    }
+    final id = await lookupAssetByCode(context, widget.api);
+    if (id == null || !mounted) return;
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => AssetDetailPage(api: widget.api, id: id)));
   }
 
   Future<void> _scan() async {
-    final id = await Navigator.push<int>(context, MaterialPageRoute(builder: (_) => ScanPage(api: widget.api)));
+    final id = await scanAssetQr(context, widget.api);
     if (id == null || !mounted) return;
     await Navigator.push(context, MaterialPageRoute(builder: (_) => AssetDetailPage(api: widget.api, id: id)));
     if (mounted) setState(() {});
@@ -352,60 +325,6 @@ class _AssetsPageState extends State<AssetsPage> {
                             },
                           ),
                   ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class ScanPage extends StatefulWidget {
-  const ScanPage({super.key, required this.api});
-
-  final ApiClient api;
-
-  @override
-  State<ScanPage> createState() => _ScanPageState();
-}
-
-class _ScanPageState extends State<ScanPage> {
-  bool _busy = false;
-
-  Future<void> _onDetect(BarcodeCapture capture) async {
-    if (_busy) return;
-    final raw = capture.barcodes.isEmpty ? null : capture.barcodes.first.rawValue;
-    if (raw == null) return;
-    final payload = qrPayloadFrom(raw);
-    if (payload == null) return;
-    setState(() => _busy = true);
-    try {
-      final asset = await widget.api.resolveQr(payload);
-      if (mounted) Navigator.pop(context, asset['id'] as int);
-    } on ApiException catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
-        setState(() => _busy = false);
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Scan QR aset')),
-      body: Stack(
-        children: [
-          MobileScanner(onDetect: _onDetect),
-          if (_busy) const Center(child: CircularProgressIndicator()),
-          const Positioned(
-            left: 16,
-            right: 16,
-            bottom: 24,
-            child: Text(
-              'Arahkan kamera ke QR aset (aets://asset/...).',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.white, shadows: [Shadow(blurRadius: 4, color: Colors.black)]),
-            ),
           ),
         ],
       ),
@@ -633,7 +552,7 @@ class _OpnameDetailPageState extends State<OpnameDetailPage> {
     final enabled = cameraSupported;
     String? uuid;
     if (enabled) {
-      uuid = await Navigator.push<String>(context, MaterialPageRoute(builder: (_) => ScanUuidPage(api: widget.api)));
+      uuid = await scanAssetUuid(context, widget.api);
     }
     if (!mounted) return;
     // Kamera tak tersedia / batal: tetap izinkan input UUID manual.
@@ -774,57 +693,6 @@ class _OpnameDetailPageState extends State<OpnameDetailPage> {
                 ),
               ],
             ),
-    );
-  }
-}
-
-/// Scan QR lalu kembalikan UUID aset (tanpa resolve server → aman offline).
-class ScanUuidPage extends StatefulWidget {
-  const ScanUuidPage({super.key, required this.api});
-
-  final ApiClient api;
-
-  @override
-  State<ScanUuidPage> createState() => _ScanUuidPageState();
-}
-
-class _ScanUuidPageState extends State<ScanUuidPage> {
-  bool _handled = false;
-
-  void _onDetect(BarcodeCapture capture) {
-    if (_handled) return;
-    for (final b in capture.barcodes) {
-      final uuid = assetUuidFrom(b.rawValue ?? '');
-      if (uuid != null) {
-        _handled = true;
-        Navigator.pop(context, uuid);
-        return;
-      }
-    }
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('QR bukan aset AETS.')));
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Scan aset')),
-      body: Stack(
-        children: [
-          MobileScanner(onDetect: _onDetect),
-          const Positioned(
-            left: 16,
-            right: 16,
-            bottom: 24,
-            child: Text(
-              'Arahkan kamera ke QR aset (aets://asset/...).',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.white, shadows: [Shadow(blurRadius: 4, color: Colors.black)]),
-            ),
-          ),
-        ],
-      ),
     );
   }
 }
