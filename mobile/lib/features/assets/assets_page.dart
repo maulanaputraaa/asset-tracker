@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/api_client.dart';
 import '../../core/errors.dart';
 import '../../core/platform.dart';
+import '../../shared/models/asset.dart';
 import '../opname/opname.dart';
 import '../scan/scan.dart';
 import 'asset_detail_page.dart';
@@ -19,7 +20,7 @@ class AssetsPage extends StatefulWidget {
 
 class _AssetsPageState extends State<AssetsPage> {
   final _search = TextEditingController();
-  List<Map<String, dynamic>> _rows = [];
+  List<Asset> _rows = [];
   bool _loading = true;
   String? _error;
 
@@ -43,7 +44,7 @@ class _AssetsPageState extends State<AssetsPage> {
     if (widget.api.pendingCount > 0) await widget.api.syncPending();
     try {
       final rows = await widget.api.assets(search: _search.text.trim());
-      if (mounted) setState(() => _rows = rows);
+      if (mounted) setState(() => _rows = rows.map(Asset.new).toList());
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
     } finally {
@@ -160,14 +161,13 @@ class _AssetsPageState extends State<AssetsPage> {
                             separatorBuilder: (_, _) => const Divider(height: 1),
                             itemBuilder: (_, i) {
                               final a = _rows[i];
-                              final site = (a['site'] as Map<String, dynamic>?)?['name'];
                               return ListTile(
-                                title: Text('${a['asset_code']}'),
-                                subtitle: Text('${a['name']}${site == null ? '' : ' · $site'}'),
-                                trailing: Text('${a['status']}'),
+                                title: Text(a.code),
+                                subtitle: Text('${a.name}${a.siteName == null ? '' : ' · ${a.siteName}'}'),
+                                trailing: Text(a.status),
                                 onTap: () => Navigator.push(
                                   context,
-                                  MaterialPageRoute(builder: (_) => AssetDetailPage(api: widget.api, id: a['id'] as int)),
+                                  MaterialPageRoute(builder: (_) => AssetDetailPage(api: widget.api, id: a.id)),
                                 ),
                               );
                             },

@@ -4,6 +4,7 @@ import '../../core/api_client.dart';
 import '../../core/constants.dart';
 import '../../core/errors.dart';
 import '../../core/platform.dart';
+import '../../shared/models/asset.dart';
 import '../../shared/widgets/error_view.dart';
 import '../scan/scan.dart';
 
@@ -158,8 +159,8 @@ class _OpnameDetailPageState extends State<OpnameDetailPage> {
                           );
                         }
                         final it = items[i - 1];
-                        final asset = it['asset'] as Map<String, dynamic>?;
-                        final label = asset != null ? '${asset['asset_code']} · ${asset['name']}' : (it['external_uuid']?.toString() ?? '-');
+                        final asset = it['asset'] == null ? null : Asset(it['asset'] as Map<String, dynamic>);
+                        final label = asset != null ? '${asset.code} · ${asset.name}' : (it['external_uuid']?.toString() ?? '-');
                         return ListTile(
                           dense: true,
                           title: Text(label),

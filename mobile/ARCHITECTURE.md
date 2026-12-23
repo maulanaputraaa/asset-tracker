@@ -25,7 +25,7 @@ lib/
     scan/    scan.dart, scan_page.dart, scan_uuid_page.dart, manual_lookup.dart, qr_camera_view.dart
   shared/
     widgets/error_view.dart # dipakai >=2 fitur (assets, opname)
-    models/                 # BELUM ADA — lihat catatan
+    models/asset.dart       # pembungkus objek aset API (assets, opname); raw tetap bisa diakses
 ```
 
 ## Aturan dependensi
@@ -46,6 +46,7 @@ Satu file ≤ 300 baris, satu tanggung jawab. `main.dart` ≤ 50 baris. File ter
 
 ## Catatan
 
-- `shared/models/` sengaja kosong: data API dipakai apa adanya sebagai `Map<String, dynamic>` supaya format API tidak berubah. Tambahkan model typed saat mapping dipakai 2+ fitur.
+- `shared/models/asset.dart` membungkus objek aset dari API tanpa mengubah format API; field mentah tetap tersedia lewat `Asset.raw` untuk halaman detail. Model lain (opname dll) tetap di fiturnya sampai dipakai 2+ fitur.
+- Cek struktur: `python "$env:LOCALAPPDATA\hermes\skills\project-architecture\scripts\arch_check.py" mobile` (0 errors, 0 warnings).
 - Widget yang hanya dipakai satu fitur tidak masuk `shared/` (mis. `QrCameraView` di `features/scan/`).
 - Kontrak API & nama key SharedPreferences (`aets_token`, `aets_user_name`, `aets_user_role`, `aets_outbox`) tidak berubah.
