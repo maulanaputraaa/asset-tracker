@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -123,9 +124,33 @@ class ApiClient {
   }
 
   /// Lapor kerusakan; bila jaringan putus, masuk antrean offline (sinkron saat online).
-  Future<Map<String, dynamic>> reportDamage(int assetId, String complaint) async =>
-      await _send('POST', '/damage-reports', body: {'asset_id': assetId, 'complaint': complaint}, offline: true)
+  Future<Map<String, dynamic>> reportDamage(int assetId, String complaint, {Uint8List? photoBytes, String? photoName}) async {
+    if (photoBytes == null) {
+      return await _send('POST', '/damage-reports', body: {'asset_id': assetId, 'complaint': complaint}, offline: true)
           as Map<String, dynamic>;
+    }
+    // shortcut: foto tidak masuk antrean offline (outbox hanya JSON), kirim harus online.
+    final req = http.MultipartRequest('POST', Uri.parse('$baseUrl/damage-reports'))
+      ..headers['Accept'] = 'application/json'
+      ..fields['asset_id'] = '$assetId'
+      ..fields['complaint'] = complaint
+      ..files.add(http.MultipartFile.fromBytes('photo', photoBytes, filename: photoName ?? 'kerusakan.jpg'));
+    if (_token != null) req.headers['Authorization'] = 'Bearer $_token';
+    http.Response res;
+    try {
+      res = await http.Response.fromStream(await req.send());
+    } catch (_) {
+      throw ApiException(networkErrorMessage);
+    }
+    dynamic json;
+    try {
+      json = res.body.isEmpty ? <String, dynamic>{} : jsonDecode(res.body);
+    } catch (_) {
+      json = <String, dynamic>{};
+    }
+    if (res.statusCode >= 400) throw ApiException(apiErrorMessage(res.statusCode, json));
+    return json as Map<String, dynamic>;
+  }
 
   /// Ajukan transfer aset dari site asal ke site tujuan; offline = masuk antrean.
   Future<Map<String, dynamic>> createTransfer(int assetId, int fromSiteId, int toSiteId, String reason) async =>

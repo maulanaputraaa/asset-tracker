@@ -1,3 +1,6 @@
+import 'dart:io';
+import 'dart:typed_data';
+
 import 'package:aets_mobile/core/api_client.dart';
 import 'package:aets_mobile/core/errors.dart';
 import 'package:aets_mobile/core/qr.dart';
@@ -52,5 +55,47 @@ void main() {
     expect(api.pendingCount, 1);
     expect(await api.syncPending(), 0);
     expect(api.pendingCount, 1);
+  });
+
+  test('lapor kerusakan dengan foto mengirim multipart dan tidak masuk antrean offline', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    String? contentType;
+    String? auth;
+    final body = <int>[];
+    server.listen((req) async {
+      contentType = req.headers.contentType?.mimeType;
+      auth = req.headers.value('authorization');
+      await for (final chunk in req) {
+        body.addAll(chunk);
+      }
+      req.response
+        ..statusCode = 201
+        ..headers.contentType = ContentType.json
+        ..write('{"id":1,"status":"Open"}');
+      await req.response.close();
+    });
+
+    final api = ApiClient(baseUrl: 'http://127.0.0.1:${server.port}/api')..restoreSession('tok', 'Admin', 'admin');
+    final res = await api.reportDamage(5, 'Layar retak', photoBytes: Uint8List.fromList([1, 2, 3]), photoName: 'foto.jpg');
+    expect(res['status'], 'Open');
+    expect(contentType, 'multipart/form-data');
+    expect(auth, 'Bearer tok');
+    final text = String.fromCharCodes(body);
+    expect(text, contains('name="asset_id"'));
+    expect(text, contains('5'));
+    expect(text, contains('Layar retak'));
+    expect(text, contains('filename="foto.jpg"'));
+    await server.close(force: true);
+
+    // Server mati + prefs terpasang: foto gagal kirim (bukan diantrekan seperti laporan tanpa foto).
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final offline = ApiClient(baseUrl: 'http://127.0.0.1:9/api')..attachPrefs(prefs);
+    offline.restoreSession('tok', 'Admin', 'admin');
+    await expectLater(
+      offline.reportDamage(5, 'Layar retak', photoBytes: Uint8List.fromList([1])),
+      throwsA(isA<ApiException>()),
+    );
+    expect(offline.pendingCount, 0);
   });
 }

@@ -1,4 +1,7 @@
+import 'dart:typed_data';
+
 import 'package:material_ui/material_ui.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../core/api_client.dart';
 import '../../core/constants.dart';
@@ -113,26 +116,70 @@ class _AssetDetailPageState extends State<AssetDetailPage> {
 
   Future<void> _reportDamage() async {
     final ctrl = TextEditingController();
-    final complaint = await showDialog<String>(
+    XFile? picked;
+    final result = await showDialog<({String complaint, XFile? photo})>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Lapor kerusakan'),
-        content: TextField(
-          key: const Key('damage-complaint-field'),
-          controller: ctrl,
-          autofocus: true,
-          maxLines: 3,
-          decoration: const InputDecoration(labelText: 'Keluhan / kerusakan'),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Lapor kerusakan'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                key: const Key('damage-complaint-field'),
+                controller: ctrl,
+                autofocus: true,
+                maxLines: 3,
+                decoration: const InputDecoration(labelText: 'Keluhan / kerusakan'),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  TextButton.icon(
+                    key: const Key('damage-photo-button'),
+                    onPressed: () async {
+                      final img = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 1600, imageQuality: 75);
+                      if (img != null) setDialogState(() => picked = img);
+                    },
+                    icon: const Icon(Icons.photo_camera_outlined),
+                    label: const Text('Pilih foto'),
+                  ),
+                  Expanded(
+                    child: Text(
+                      picked?.name ?? 'Tanpa foto',
+                      key: const Key('damage-photo-name'),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Batal')),
+            FilledButton(
+              key: const Key('damage-submit-button'),
+              onPressed: () => Navigator.pop(ctx, (complaint: ctrl.text, photo: picked)),
+              child: const Text('Kirim'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Batal')),
-          FilledButton(key: const Key('damage-submit-button'), onPressed: () => Navigator.pop(ctx, ctrl.text), child: const Text('Kirim')),
-        ],
       ),
     );
-    if (complaint == null || complaint.trim().isEmpty || !mounted) return;
+    if (result == null || result.complaint.trim().isEmpty || !mounted) return;
     try {
-      final res = await widget.api.reportDamage(widget.id, complaint.trim());
+      Uint8List? bytes;
+      final photo = result.photo;
+      if (photo != null) {
+        bytes = await photo.readAsBytes();
+        if (bytes.lengthInBytes > 2 * 1024 * 1024) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Ukuran foto maksimal 2 MB.')));
+          }
+          return;
+        }
+      }
+      final res = await widget.api.reportDamage(widget.id, result.complaint.trim(), photoBytes: bytes, photoName: photo?.name);
       if (!mounted) return;
       final queued = res['queued'] == true;
       ScaffoldMessenger.of(context).showSnackBar(
