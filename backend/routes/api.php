@@ -23,8 +23,8 @@ use App\Http\Controllers\ReportController;
 use App\Http\Controllers\ApprovalWorkflowController;
 
 // Public routes (login/register)
-Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:5,1')->name('login');
-Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:5,1');
+Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:login')->name('login');
+Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:register');
 
 // Protected routes (butuh Sanctum token + tenant context)
 Route::middleware(['auth:sanctum', 'tenant'])->group(function () {

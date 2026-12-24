@@ -429,11 +429,13 @@ class TenantIsolationRbacTest extends TestCase
             ->assertHeader('X-Frame-Options', 'DENY')
             ->assertHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
 
-        // 6 percobaan login gagal dari IP sama dalam 1 menit -> 429.
+        // 6 percobaan login gagal untuk email+IP sama dalam 1 menit -> 429.
         for ($i = 0; $i < 5; $i++) {
             $this->postJson('/api/login', ['email' => 'nobody@example.com', 'password' => 'salah'])->assertUnauthorized();
         }
         $this->postJson('/api/login', ['email' => 'nobody@example.com', 'password' => 'salah'])->assertStatus(429);
+        // Email lain dari IP yang sama tetap boleh mencoba (tidak saling mengunci di belakang NAT).
+        $this->postJson('/api/login', ['email' => 'other@example.com', 'password' => 'salah'])->assertUnauthorized();
     }
 
     public function test_approval_step_user_approver_only_allows_that_user(): void
