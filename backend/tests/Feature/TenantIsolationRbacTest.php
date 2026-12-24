@@ -421,6 +421,21 @@ class TenantIsolationRbacTest extends TestCase
         $this->postJson("/api/approvals/{$req->id}/decide", ['action' => 'Approve'])->assertOk();
     }
 
+    public function test_security_headers_and_login_rate_limit(): void
+    {
+        $this->getJson('/api/me')
+            ->assertUnauthorized()
+            ->assertHeader('X-Content-Type-Options', 'nosniff')
+            ->assertHeader('X-Frame-Options', 'DENY')
+            ->assertHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+
+        // 6 percobaan login gagal dari IP sama dalam 1 menit -> 429.
+        for ($i = 0; $i < 5; $i++) {
+            $this->postJson('/api/login', ['email' => 'nobody@example.com', 'password' => 'salah'])->assertUnauthorized();
+        }
+        $this->postJson('/api/login', ['email' => 'nobody@example.com', 'password' => 'salah'])->assertStatus(429);
+    }
+
     public function test_approval_step_user_approver_only_allows_that_user(): void
     {
         $workflow = ApprovalWorkflow::create(['tenant_id' => $this->a->id, 'request_type' => 'Asset', 'name' => 'WF User Tertentu', 'is_active' => true]);
