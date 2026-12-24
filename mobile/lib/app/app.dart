@@ -51,6 +51,8 @@ class _AetsAppState extends State<AetsApp> {
       title: 'AETS Mobile',
       navigatorKey: _navigator,
       theme: appTheme(),
+      darkTheme: appTheme(Brightness.dark),
+      themeMode: ThemeMode.system,
       home: api.isLoggedIn
           ? AssetsPage(api: api, onLoggedOut: _onAuthChanged, onBeforeLogout: widget.push?.unregister)
           : LoginPage(api: api, onLoggedIn: _onAuthChanged),

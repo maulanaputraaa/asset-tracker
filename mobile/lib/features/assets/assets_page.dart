@@ -101,11 +101,11 @@ class _AssetsPageState extends State<AssetsPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Row(
+        title: Row(
           children: [
-            Text('AETS', style: TextStyle(color: AppColors.mutedForeground)),
-            Text(' / ', style: TextStyle(color: AppColors.mutedForeground)),
-            Text('Aset'),
+            Text('AETS', style: TextStyle(color: AppPalette.of(context).mutedForeground)),
+            Text(' / ', style: TextStyle(color: AppPalette.of(context).mutedForeground)),
+            const Text('Aset'),
           ],
         ),
         actions: [
@@ -168,7 +168,7 @@ class _AssetsPageState extends State<AssetsPage> {
           if (_error != null)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: Text(_error!, style: const TextStyle(fontSize: 13, color: AppColors.destructive)),
+              child: Text(_error!, style: TextStyle(fontSize: 13, color: AppPalette.of(context).destructive)),
             ),
           Expanded(
             child: _loading
@@ -177,16 +177,16 @@ class _AssetsPageState extends State<AssetsPage> {
                     onRefresh: _load,
                     child: _rows.isEmpty
                         ? ListView(
-                            children: const [
+                            children: [
                               Padding(
-                                padding: EdgeInsets.all(16),
+                                padding: const EdgeInsets.all(16),
                                 child: Card(
                                   child: SizedBox(
                                     height: 120,
                                     child: Center(
                                       child: Text(
                                         'Tidak ada aset yang cocok',
-                                        style: TextStyle(fontSize: 13, color: AppColors.mutedForeground),
+                                        style: TextStyle(fontSize: 13, color: AppPalette.of(context).mutedForeground),
                                       ),
                                     ),
                                   ),
@@ -224,21 +224,21 @@ class _AssetsPageState extends State<AssetsPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(a.code, style: const TextStyle(fontFamily: plexMono, fontSize: 11, color: AppColors.mutedForeground)),
+                    Text(a.code, style: TextStyle(fontFamily: plexMono, fontSize: 11, color: AppPalette.of(context).mutedForeground)),
                     const SizedBox(height: 2),
                     Text(a.name, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500)),
                     if (a.siteName != null) ...[
                       const SizedBox(height: 2),
-                      Text(a.siteName!, style: const TextStyle(fontSize: 12, color: AppColors.mutedForeground)),
+                      Text(a.siteName!, style: TextStyle(fontSize: 12, color: AppPalette.of(context).mutedForeground)),
                     ],
                     const SizedBox(height: 8),
                     StatusBadge(a.status),
                   ],
                 ),
               ),
-              const Padding(
-                padding: EdgeInsets.only(top: 2),
-                child: Icon(Icons.chevron_right, size: 18, color: AppColors.mutedForeground),
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Icon(Icons.chevron_right, size: 18, color: AppPalette.of(context).mutedForeground),
               ),
             ],
           ),
@@ -266,10 +266,10 @@ class _UserStrip extends StatelessWidget {
             width: 30,
             height: 30,
             alignment: Alignment.center,
-            decoration: const BoxDecoration(color: AppColors.foreground, shape: BoxShape.circle),
+            decoration: BoxDecoration(color: AppPalette.of(context).foreground, shape: BoxShape.circle),
             child: Text(
               label.isEmpty ? '?' : label[0].toUpperCase(),
-              style: const TextStyle(fontFamily: plexMono, fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.background),
+              style: TextStyle(fontFamily: plexMono, fontSize: 12, fontWeight: FontWeight.w600, color: AppPalette.of(context).background),
             ),
           ),
           const SizedBox(width: 10),
@@ -280,7 +280,7 @@ class _UserStrip extends StatelessWidget {
                 Text(name ?? 'Guest', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
                 Text(
                   (role ?? '-').toUpperCase(),
-                  style: const TextStyle(fontFamily: plexMono, fontSize: 10, letterSpacing: 0.6, color: AppColors.mutedForeground),
+                  style: TextStyle(fontFamily: plexMono, fontSize: 10, letterSpacing: 0.6, color: AppPalette.of(context).mutedForeground),
                 ),
               ],
             ),

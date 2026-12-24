@@ -1,132 +1,105 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Token desain dari web (`web/src/app/globals.css`, tema terang) — jaga tetap sinkron.
-abstract final class AppColors {
-  static const background = Color(0xFFF8F5F1);
-  static const foreground = Color(0xFF1C1916);
-  static const card = Color(0xFFFEFDFC);
-  static const primary = Color(0xFFB13E06);
-  static const primaryForeground = Color(0xFFFCFCFC);
-  static const secondary = Color(0xFFE9E6E0);
-  static const secondaryForeground = Color(0xFF272320);
-  static const muted = Color(0xFFEEEBE5);
-  static const mutedForeground = Color(0xFF4F4943);
-  static const accent = Color(0xFFEBE3DB);
-  static const destructive = Color(0xFFCC2827);
-  static const border = Color(0xFFDDD8D2);
-  static const input = Color(0xFFD2CDC5);
-  static const sidebar = Color(0xFF1A1713);
-  static const sidebarForeground = Color(0xFFE1DED8);
-  static const sidebarPrimary = Color(0xFFD55C13);
-  static const sidebarAccent = Color(0xFF2B2722);
-  static const sidebarLine = Color(0xFF35302A);
-  static const brandWhite = Color(0xFFEAE8E3);
-  static const brandOrange = Color(0xFFE57431);
-}
+import 'palette.dart';
 
-const plexSans = 'PlexSans';
-const plexMono = 'PlexMono';
+export 'palette.dart';
 
 const _radiusMd = 5.0;
 const _radiusLg = 6.0;
 
-ThemeData appTheme() {
+/// Tema terang (default) atau gelap mengikuti token web.
+ThemeData appTheme([Brightness brightness = Brightness.light]) {
+  final dark = brightness == Brightness.dark;
+  final p = dark ? AppPalette.dark : AppPalette.light;
+
   final scheme = ColorScheme(
-    brightness: Brightness.light,
-    primary: AppColors.primary,
-    onPrimary: AppColors.primaryForeground,
-    secondary: AppColors.secondary,
-    onSecondary: AppColors.secondaryForeground,
-    error: AppColors.destructive,
-    onError: AppColors.primaryForeground,
-    surface: AppColors.background,
-    onSurface: AppColors.foreground,
-    surfaceContainerLowest: AppColors.card,
-    surfaceContainerLow: AppColors.card,
-    surfaceContainer: AppColors.muted,
-    surfaceContainerHigh: AppColors.secondary,
-    surfaceContainerHighest: AppColors.accent,
-    outline: AppColors.border,
-    outlineVariant: AppColors.border,
-    onSurfaceVariant: AppColors.mutedForeground,
+    brightness: brightness,
+    primary: p.primary,
+    onPrimary: p.primaryForeground,
+    secondary: p.secondary,
+    onSecondary: p.secondaryForeground,
+    error: p.destructive,
+    onError: dark ? p.background : AppColors.primaryForeground,
+    surface: p.background,
+    onSurface: p.foreground,
+    surfaceContainerLowest: p.card,
+    surfaceContainerLow: p.card,
+    surfaceContainer: p.muted,
+    surfaceContainerHigh: p.secondary,
+    surfaceContainerHighest: p.accent,
+    outline: p.border,
+    outlineVariant: p.border,
+    onSurfaceVariant: p.mutedForeground,
   );
 
-  final base = Typography.material2021().black.apply(
+  final base = (dark ? Typography.material2021().white : Typography.material2021().black).apply(
     fontFamily: plexSans,
-    bodyColor: AppColors.foreground,
-    displayColor: AppColors.foreground,
+    bodyColor: p.foreground,
+    displayColor: p.foreground,
   );
 
   return ThemeData(
     useMaterial3: true,
+    brightness: brightness,
     colorScheme: scheme,
     fontFamily: plexSans,
-    scaffoldBackgroundColor: AppColors.background,
-    canvasColor: AppColors.background,
+    scaffoldBackgroundColor: p.background,
+    canvasColor: p.background,
+    extensions: [p],
     textTheme: base.copyWith(
       headlineSmall: base.headlineSmall?.copyWith(fontSize: 24, fontWeight: FontWeight.w600, letterSpacing: -0.3),
       titleLarge: base.titleLarge?.copyWith(fontSize: 20, fontWeight: FontWeight.w600, letterSpacing: -0.2),
       titleMedium: base.titleMedium?.copyWith(fontSize: 15, fontWeight: FontWeight.w600),
       bodyMedium: base.bodyMedium?.copyWith(fontSize: 14),
-      bodySmall: base.bodySmall?.copyWith(fontSize: 12, color: AppColors.mutedForeground),
+      bodySmall: base.bodySmall?.copyWith(fontSize: 12, color: p.mutedForeground),
       labelLarge: base.labelLarge?.copyWith(fontSize: 14, fontWeight: FontWeight.w500),
     ),
     appBarTheme: AppBarThemeData(
-      backgroundColor: AppColors.background,
-      foregroundColor: AppColors.foreground,
+      backgroundColor: p.background,
+      foregroundColor: p.foreground,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       scrolledUnderElevation: 0,
       centerTitle: false,
       titleSpacing: 16,
       toolbarHeight: 56,
-      titleTextStyle: const TextStyle(
-        fontFamily: plexMono,
-        fontSize: 12,
-        fontWeight: FontWeight.w400,
-        color: AppColors.foreground,
-      ),
-      iconTheme: const IconThemeData(color: AppColors.mutedForeground, size: 20),
-      actionsIconTheme: const IconThemeData(color: AppColors.mutedForeground, size: 20),
-      shape: const Border(bottom: BorderSide(color: AppColors.border)),
+      titleTextStyle: TextStyle(fontFamily: plexMono, fontSize: 12, fontWeight: FontWeight.w400, color: p.foreground),
+      iconTheme: IconThemeData(color: p.mutedForeground, size: 20),
+      actionsIconTheme: IconThemeData(color: p.mutedForeground, size: 20),
+      shape: Border(bottom: BorderSide(color: p.border)),
     ),
     cardTheme: CardThemeData(
-      color: AppColors.card,
+      color: p.card,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       margin: EdgeInsets.zero,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(_radiusLg),
-        side: const BorderSide(color: AppColors.border),
+        side: BorderSide(color: p.border),
       ),
     ),
     inputDecorationTheme: InputDecorationThemeData(
       filled: true,
-      fillColor: AppColors.card,
+      fillColor: p.card,
       isDense: true,
       contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-      hintStyle: const TextStyle(fontFamily: plexSans, fontSize: 14, color: AppColors.mutedForeground),
-      labelStyle: const TextStyle(
-        fontFamily: plexMono,
-        fontSize: 11,
-        letterSpacing: 0.8,
-        color: AppColors.mutedForeground,
-      ),
-      floatingLabelStyle: const TextStyle(fontFamily: plexMono, fontSize: 11, letterSpacing: 0.8, color: AppColors.primary),
-      errorStyle: const TextStyle(fontFamily: plexSans, fontSize: 12, color: AppColors.destructive),
-      border: _outline(AppColors.input),
-      enabledBorder: _outline(AppColors.input),
-      focusedBorder: _outline(AppColors.primary, 1.6),
-      errorBorder: _outline(AppColors.destructive),
-      focusedErrorBorder: _outline(AppColors.destructive, 1.6),
-      disabledBorder: _outline(AppColors.border),
+      hintStyle: TextStyle(fontFamily: plexSans, fontSize: 14, color: p.mutedForeground),
+      labelStyle: TextStyle(fontFamily: plexMono, fontSize: 11, letterSpacing: 0.8, color: p.mutedForeground),
+      floatingLabelStyle: TextStyle(fontFamily: plexMono, fontSize: 11, letterSpacing: 0.8, color: p.primary),
+      errorStyle: TextStyle(fontFamily: plexSans, fontSize: 12, color: p.destructive),
+      border: _outline(p.input),
+      enabledBorder: _outline(p.input),
+      focusedBorder: _outline(p.primary, 1.6),
+      errorBorder: _outline(p.destructive),
+      focusedErrorBorder: _outline(p.destructive, 1.6),
+      disabledBorder: _outline(p.border),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: ButtonStyle(
         backgroundColor: WidgetStateProperty.resolveWith(
-          (s) => s.contains(WidgetState.disabled) ? AppColors.primary.withValues(alpha: 0.5) : AppColors.primary,
+          (s) => s.contains(WidgetState.disabled) ? p.primary.withValues(alpha: 0.5) : p.primary,
         ),
-        foregroundColor: const WidgetStatePropertyAll(AppColors.primaryForeground),
+        foregroundColor: WidgetStatePropertyAll(p.primaryForeground),
         elevation: const WidgetStatePropertyAll(0),
         minimumSize: const WidgetStatePropertyAll(Size(0, 40)),
         padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 14)),
@@ -136,47 +109,47 @@ ThemeData appTheme() {
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: ButtonStyle(
-        backgroundColor: const WidgetStatePropertyAll(AppColors.background),
-        foregroundColor: const WidgetStatePropertyAll(AppColors.foreground),
+        backgroundColor: WidgetStatePropertyAll(p.background),
+        foregroundColor: WidgetStatePropertyAll(p.foreground),
         elevation: const WidgetStatePropertyAll(0),
         minimumSize: const WidgetStatePropertyAll(Size(0, 40)),
         padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 14)),
-        side: const WidgetStatePropertyAll(BorderSide(color: AppColors.border)),
+        side: WidgetStatePropertyAll(BorderSide(color: p.border)),
         shape: WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius: BorderRadius.circular(_radiusMd))),
         textStyle: const WidgetStatePropertyAll(TextStyle(fontFamily: plexSans, fontSize: 14, fontWeight: FontWeight.w500)),
       ),
     ),
     textButtonTheme: TextButtonThemeData(
       style: ButtonStyle(
-        foregroundColor: const WidgetStatePropertyAll(AppColors.primary),
+        foregroundColor: WidgetStatePropertyAll(p.primary),
         shape: WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius: BorderRadius.circular(_radiusMd))),
         textStyle: const WidgetStatePropertyAll(TextStyle(fontFamily: plexSans, fontSize: 14, fontWeight: FontWeight.w500)),
       ),
     ),
     iconButtonTheme: IconButtonThemeData(
       style: ButtonStyle(
-        foregroundColor: const WidgetStatePropertyAll(AppColors.mutedForeground),
+        foregroundColor: WidgetStatePropertyAll(p.mutedForeground),
         shape: WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius: BorderRadius.circular(_radiusMd))),
       ),
     ),
-    dividerTheme: const DividerThemeData(color: AppColors.border, thickness: 1, space: 1),
+    dividerTheme: DividerThemeData(color: p.border, thickness: 1, space: 1),
     dialogTheme: DialogThemeData(
-      backgroundColor: AppColors.card,
+      backgroundColor: p.card,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(_radiusLg)),
-      titleTextStyle: const TextStyle(fontFamily: plexSans, fontSize: 16, fontWeight: FontWeight.w600, color: AppColors.foreground),
-      contentTextStyle: const TextStyle(fontFamily: plexSans, fontSize: 14, color: AppColors.mutedForeground),
+      titleTextStyle: TextStyle(fontFamily: plexSans, fontSize: 16, fontWeight: FontWeight.w600, color: p.foreground),
+      contentTextStyle: TextStyle(fontFamily: plexSans, fontSize: 14, color: p.mutedForeground),
     ),
     snackBarTheme: SnackBarThemeData(
-      backgroundColor: AppColors.foreground,
-      contentTextStyle: const TextStyle(fontFamily: plexSans, fontSize: 13, color: AppColors.card),
+      backgroundColor: dark ? p.accent : p.foreground,
+      contentTextStyle: TextStyle(fontFamily: plexSans, fontSize: 13, color: dark ? p.foreground : p.card),
       behavior: SnackBarBehavior.floating,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(_radiusMd)),
     ),
-    progressIndicatorTheme: const ProgressIndicatorThemeData(color: AppColors.primary),
+    progressIndicatorTheme: ProgressIndicatorThemeData(color: p.primary),
     dropdownMenuTheme: DropdownMenuThemeData(
       menuStyle: MenuStyle(
-        backgroundColor: const WidgetStatePropertyAll(AppColors.card),
+        backgroundColor: WidgetStatePropertyAll(p.card),
         surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
       ),
     ),
@@ -189,9 +162,9 @@ OutlineInputBorder _outline(Color color, [double width = 1]) => OutlineInputBord
 );
 
 /// Gaya teks label mono kecil ala web (`font-mono text-[11px] uppercase tracking-wider`).
-const monoLabelStyle = TextStyle(
+TextStyle monoLabelStyleOf(BuildContext context) => TextStyle(
   fontFamily: plexMono,
   fontSize: 11,
   letterSpacing: 0.8,
-  color: AppColors.mutedForeground,
+  color: AppPalette.of(context).mutedForeground,
 );

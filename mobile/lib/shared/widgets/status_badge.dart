@@ -10,14 +10,16 @@ class StatusBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final active = status == 'Available';
-    final destructive = status == 'Under Maintenance' || status == 'Damaged' || status == 'Lost';
-    final outline = status == 'In Use';
+    final p = AppPalette.of(context);
+    final active = status == 'Available' || status == 'Approved' || status == 'Found';
+    final destructive =
+        status == 'Under Maintenance' || status == 'Damaged' || status == 'Lost' || status == 'Rejected' || status == 'Missing';
+    final outline = status == 'In Use' || status == 'Pending';
     final (bg, fg, side) = switch ((active, destructive, outline)) {
-      (true, _, _) => (AppColors.primary, AppColors.primaryForeground, const BorderSide(color: Colors.transparent)),
-      (_, true, _) => (AppColors.destructive.withValues(alpha: 0.1), AppColors.destructive, const BorderSide(color: Colors.transparent)),
-      (_, _, true) => (AppColors.card, AppColors.foreground, const BorderSide(color: AppColors.border)),
-      _ => (AppColors.secondary, AppColors.secondaryForeground, const BorderSide(color: Colors.transparent)),
+      (true, _, _) => (p.primary, p.primaryForeground, const BorderSide(color: Colors.transparent)),
+      (_, true, _) => (p.destructive.withValues(alpha: 0.1), p.destructive, const BorderSide(color: Colors.transparent)),
+      (_, _, true) => (p.card, p.foreground, BorderSide(color: p.border)),
+      _ => (p.secondary, p.secondaryForeground, const BorderSide(color: Colors.transparent)),
     };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),

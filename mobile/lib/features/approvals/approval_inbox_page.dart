@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/theme.dart';
 import '../../core/api_client.dart';
 import '../../core/errors.dart';
+import '../../shared/widgets/section_card.dart';
 
 /// Inbox approval: daftar pengajuan Pending + tombol Setujui/Tolak (khusus admin & teknisi).
 class ApprovalInboxPage extends StatefulWidget {
@@ -63,10 +64,10 @@ class _ApprovalInboxPageState extends State<ApprovalInboxPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Row(
+        title: Row(
           children: [
-            Text('AETS / ', style: TextStyle(color: AppColors.mutedForeground)),
-            Text('Approval'),
+            Text('AETS / ', style: TextStyle(color: AppPalette.of(context).mutedForeground)),
+            const Text('Approval'),
           ],
         ),
       ),
@@ -102,25 +103,13 @@ class _ApprovalInboxPageState extends State<ApprovalInboxPage> {
     final requester = (row['requester'] as Map<String, dynamic>?)?['name'] as String?;
     final type = row['request_type'] as String? ?? 'Pengajuan';
     final status = row['status'] as String?;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text('Request #$id', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-                ),
-                if (status != null)
-                  Text(status, style: const TextStyle(fontSize: 12, color: AppColors.mutedForeground)),
-              ],
-            ),
-            const SizedBox(height: 4),
+    return SectionCard(
+      title: 'Request #$id',
+      status: status,
+      children: [
             Text(
               '$type #${row['approvable_id'] ?? id} · langkah ${row['current_step']}',
-              style: const TextStyle(fontFamily: plexMono, fontSize: 11, color: AppColors.mutedForeground),
+              style: TextStyle(fontFamily: plexMono, fontSize: 11, color: AppPalette.of(context).mutedForeground),
             ),
             const SizedBox(height: 4),
             Text('Pemohon: ${requester ?? '-'}', style: const TextStyle(fontSize: 12)),
@@ -147,9 +136,7 @@ class _ApprovalInboxPageState extends State<ApprovalInboxPage> {
                   ),
                 ),
               ),
-          ],
-        ),
-      ),
+      ],
     );
   }
 }

@@ -50,9 +50,9 @@ class _OpnameListPageState extends State<OpnameListPage> {
                           title: Text('${s['name'] ?? '-'}', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500)),
                           subtitle: Text(
                             '${(s['site'] as Map<String, dynamic>?)?['name'] ?? '-'} · ${s['status'] ?? '-'}',
-                            style: const TextStyle(fontSize: 12, color: AppColors.mutedForeground),
+                            style: TextStyle(fontSize: 12, color: AppPalette.of(context).mutedForeground),
                           ),
-                          trailing: const Icon(Icons.chevron_right, size: 18, color: AppColors.mutedForeground),
+                          trailing: Icon(Icons.chevron_right, size: 18, color: AppPalette.of(context).mutedForeground),
                           onTap: () => Navigator.push(
                             context,
                             MaterialPageRoute(builder: (_) => OpnameDetailPage(api: widget.api, id: s['id'] as int)),

@@ -62,12 +62,12 @@ class _LoginPageState extends State<LoginPage> {
                     children: [
                       Text('Masuk', style: Theme.of(context).textTheme.headlineSmall),
                       const SizedBox(height: 6),
-                      const Text(
+                      Text(
                         'Gunakan akun yang diberikan admin perusahaan.',
-                        style: TextStyle(fontSize: 14, color: AppColors.mutedForeground),
+                        style: TextStyle(fontSize: 14, color: AppPalette.of(context).mutedForeground),
                       ),
                       const SizedBox(height: 28),
-                      const Text('EMAIL', style: monoLabelStyle),
+                      Text('EMAIL', style: monoLabelStyleOf(context)),
                       const SizedBox(height: 8),
                       TextFormField(
                         key: const Key('email'),
@@ -77,7 +77,7 @@ class _LoginPageState extends State<LoginPage> {
                         validator: (v) => (v == null || v.trim().isEmpty) ? 'Email wajib diisi.' : null,
                       ),
                       const SizedBox(height: 18),
-                      const Text('PASSWORD', style: monoLabelStyle),
+                      Text('PASSWORD', style: monoLabelStyleOf(context)),
                       const SizedBox(height: 8),
                       TextFormField(
                         key: const Key('password'),
@@ -92,11 +92,11 @@ class _LoginPageState extends State<LoginPage> {
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                           decoration: BoxDecoration(
-                            color: AppColors.destructive.withValues(alpha: 0.05),
-                            border: Border.all(color: AppColors.destructive.withValues(alpha: 0.3)),
+                            color: AppPalette.of(context).destructive.withValues(alpha: 0.05),
+                            border: Border.all(color: AppPalette.of(context).destructive.withValues(alpha: 0.3)),
                             borderRadius: BorderRadius.circular(3),
                           ),
-                          child: Text(_error!, style: const TextStyle(fontSize: 14, color: AppColors.destructive)),
+                          child: Text(_error!, style: TextStyle(fontSize: 14, color: AppPalette.of(context).destructive)),
                         ),
                       ],
                       const SizedBox(height: 22),
@@ -111,10 +111,10 @@ class _LoginPageState extends State<LoginPage> {
                       const SizedBox(height: 28),
                       Container(
                         padding: const EdgeInsets.only(top: 14),
-                        decoration: const BoxDecoration(border: Border(top: BorderSide(color: AppColors.border))),
-                        child: const Text(
+                        decoration: BoxDecoration(border: Border(top: BorderSide(color: AppPalette.of(context).border))),
+                        child: Text(
                           'Demo · admin@demo.com / password',
-                          style: TextStyle(fontFamily: plexMono, fontSize: 11, color: AppColors.mutedForeground),
+                          style: TextStyle(fontFamily: plexMono, fontSize: 11, color: AppPalette.of(context).mutedForeground),
                         ),
                       ),
                     ],

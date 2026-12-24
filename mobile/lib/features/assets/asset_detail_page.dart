@@ -34,10 +34,10 @@ class _AssetDetailPageState extends State<AssetDetailPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Row(
+        title: Row(
           children: [
-            Text('AETS / Aset / ', style: TextStyle(color: AppColors.mutedForeground)),
-            Text('Detail'),
+            Text('AETS / Aset / ', style: TextStyle(color: AppPalette.of(context).mutedForeground)),
+            const Text('Detail'),
           ],
         ),
       ),
@@ -82,7 +82,7 @@ class _AssetDetailPageState extends State<AssetDetailPage> {
                             const SizedBox(height: 4),
                             Text(
                               '${a['asset_code'] ?? '-'}',
-                              style: const TextStyle(fontFamily: plexMono, fontSize: 12, color: AppColors.mutedForeground),
+                              style: TextStyle(fontFamily: plexMono, fontSize: 12, color: AppPalette.of(context).mutedForeground),
                             ),
                             const Padding(
                               padding: EdgeInsets.symmetric(vertical: 14),
@@ -234,7 +234,7 @@ class _FieldRow extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: const TextStyle(fontSize: 12, color: AppColors.mutedForeground)),
+        Text(label, style: TextStyle(fontSize: 12, color: AppPalette.of(context).mutedForeground)),
         const SizedBox(height: 3),
         Text(value, style: const TextStyle(fontSize: 14)),
       ],

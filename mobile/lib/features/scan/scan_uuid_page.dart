@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
+import '../../app/theme.dart';
 import '../../core/api_client.dart';
 import '../../core/qr.dart';
 import 'qr_camera_view.dart';
@@ -39,7 +40,14 @@ class _ScanUuidPageState extends State<ScanUuidPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Scan aset')),
+      appBar: AppBar(
+        title: Row(
+          children: [
+            Text('AETS / ', style: TextStyle(color: AppPalette.of(context).mutedForeground)),
+            const Text('Scan aset'),
+          ],
+        ),
+      ),
       body: QrCameraView(onDetect: _onDetect),
     );
   }

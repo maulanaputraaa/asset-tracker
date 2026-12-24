@@ -1,11 +1,14 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/theme.dart';
 import '../../core/api_client.dart';
 import '../../core/constants.dart';
 import '../../core/errors.dart';
 import '../../core/platform.dart';
 import '../../shared/models/asset.dart';
 import '../../shared/widgets/error_view.dart';
+import '../../shared/widgets/section_card.dart';
+import '../../shared/widgets/status_badge.dart';
 import '../scan/scan.dart';
 
 class OpnameDetailPage extends StatefulWidget {
@@ -135,7 +138,14 @@ class _OpnameDetailPageState extends State<OpnameDetailPage> {
     final canFinalize = status == 'In Progress' && (widget.api.userRole == 'admin' || widget.api.userRole == 'teknisi');
     final pendingOffline = widget.api.pendingCount > 0;
     return Scaffold(
-      appBar: AppBar(title: Text(d?['name']?.toString() ?? 'Detail opname')),
+      appBar: AppBar(
+        title: Row(
+          children: [
+            Text('AETS / ', style: TextStyle(color: AppPalette.of(context).mutedForeground)),
+            const Text('Opname'),
+          ],
+        ),
+      ),
       body: _loading && d == null
           ? const Center(child: CircularProgressIndicator())
           : _error != null
@@ -146,48 +156,77 @@ class _OpnameDetailPageState extends State<OpnameDetailPage> {
                   child: RefreshIndicator(
                     onRefresh: _load,
                     child: ListView.separated(
+                      padding: const EdgeInsets.all(16),
                       itemCount: items.length + 1,
-                      separatorBuilder: (_, _) => const Divider(height: 1),
+                      separatorBuilder: (_, _) => const SizedBox(height: 8),
                       itemBuilder: (_, i) {
                         if (i == 0) {
-                          return Padding(
-                            padding: const EdgeInsets.all(16),
-                            child: Text(
-                              'Status: $status · ${items.length} item · ${items.where((it) => it['status'] == 'Found' || it['status'] == 'Found Different Location').length} ditemukan'
-                              '${pendingOffline ? ' · ${widget.api.pendingCount} scan offline menunggu sinkron' : ''}',
-                            ),
+                          final found = items
+                              .where((it) => it['status'] == 'Found' || it['status'] == 'Found Different Location')
+                              .length;
+                          return SectionCard(
+                            title: d?['name']?.toString() ?? 'Detail opname',
+                            status: status.isEmpty ? '-' : status,
+                            children: [
+                              const SizedBox(height: 6),
+                              Text(
+                                '${items.length} item · $found ditemukan'
+                                '${pendingOffline ? ' · ${widget.api.pendingCount} scan offline menunggu sinkron' : ''}',
+                                style: TextStyle(
+                                  fontFamily: plexMono,
+                                  fontSize: 11,
+                                  color: AppPalette.of(context).mutedForeground,
+                                ),
+                              ),
+                            ],
                           );
                         }
                         final it = items[i - 1];
                         final asset = it['asset'] == null ? null : Asset(it['asset'] as Map<String, dynamic>);
                         final label = asset != null ? '${asset.code} · ${asset.name}' : (it['external_uuid']?.toString() ?? '-');
-                        return ListTile(
-                          dense: true,
-                          title: Text(label),
-                          subtitle: Text('${it['status'] ?? '-'}'),
+                        return Card(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Text(label, style: const TextStyle(fontSize: 13)),
+                                ),
+                                const SizedBox(width: 8),
+                                StatusBadge('${it['status'] ?? '-'}'),
+                              ],
+                            ),
+                          ),
                         );
                       },
                     ),
                   ),
                 ),
-                SafeArea(
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: FilledButton.icon(
-                            key: const Key('opname-scan-button'),
-                            onPressed: status == 'In Progress' ? _scanUuid : null,
-                            icon: const Icon(Icons.qr_code_scanner),
-                            label: const Text('Scan aset'),
+                Container(
+                  decoration: BoxDecoration(
+                    color: AppPalette.of(context).background,
+                    border: Border(top: BorderSide(color: AppPalette.of(context).border)),
+                  ),
+                  child: SafeArea(
+                    top: false,
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: FilledButton.icon(
+                              key: const Key('opname-scan-button'),
+                              onPressed: status == 'In Progress' ? _scanUuid : null,
+                              icon: const Icon(Icons.qr_code_scanner, size: 18),
+                              label: const Text('Scan aset'),
+                            ),
                           ),
-                        ),
-                        if (canFinalize) ...[
-                          const SizedBox(width: 12),
-                          OutlinedButton(key: const Key('opname-finalize-button'), onPressed: _finalize, child: const Text('Finalisasi')),
+                          if (canFinalize) ...[
+                            const SizedBox(width: 12),
+                            OutlinedButton(key: const Key('opname-finalize-button'), onPressed: _finalize, child: const Text('Finalisasi')),
+                          ],
                         ],
-                      ],
+                      ),
                     ),
                   ),
                 ),
