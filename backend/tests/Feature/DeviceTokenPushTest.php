@@ -147,6 +147,10 @@ PEM;
             && $req['message']['token'] === 'tok-admin-a'
             && $req['message']['data']['approval_request_id'] === '7');
 
+        app(FirebasePush::class)->send(['tok-admin-a'], 'Tanpa data', 'Isi');
+        Http::assertSent(fn ($req) => str_ends_with($req->url(), '/messages:send')
+            && ! isset($req['message']['data']));
+
         @unlink($path);
         putenv('FIREBASE_CREDENTIALS');
         unset($_ENV['FIREBASE_CREDENTIALS'], $_SERVER['FIREBASE_CREDENTIALS']);

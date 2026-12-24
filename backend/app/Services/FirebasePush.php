@@ -34,13 +34,15 @@ class FirebasePush
 
         foreach ($tokens as $token) {
             try {
-                $res = Http::withToken($access)->post($url, [
-                    'message' => [
-                        'token' => $token,
-                        'notification' => ['title' => $title, 'body' => $body],
-                        'data' => $payloadData,
-                    ],
-                ]);
+                $message = [
+                    'token' => $token,
+                    'notification' => ['title' => $title, 'body' => $body],
+                ];
+                // Array kosong ter-encode jadi [] (JSON list) dan ditolak FCM; kirim hanya bila ada isi.
+                if ($payloadData !== []) {
+                    $message['data'] = $payloadData;
+                }
+                $res = Http::withToken($access)->post($url, ['message' => $message]);
                 // 404 = UNREGISTERED: token sudah tidak valid, bersihkan.
                 if ($res->status() === 404) {
                     DeviceToken::where('token', $token)->delete();
