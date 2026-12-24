@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/theme.dart';
 import '../../core/api_client.dart';
 import '../../core/errors.dart';
 
@@ -61,7 +62,14 @@ class _ApprovalInboxPageState extends State<ApprovalInboxPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Persetujuan')),
+      appBar: AppBar(
+        title: const Row(
+          children: [
+            Text('AETS / ', style: TextStyle(color: AppColors.mutedForeground)),
+            Text('Approval'),
+          ],
+        ),
+      ),
       body: _refreshing
           ? const Center(child: CircularProgressIndicator())
           : _error != null
@@ -79,8 +87,10 @@ class _ApprovalInboxPageState extends State<ApprovalInboxPage> {
                   onRefresh: _refresh,
                   child: _rows.isEmpty
                       ? ListView(children: const [Padding(padding: EdgeInsets.all(24), child: Center(child: Text('Tidak ada approval menunggu.')))])
-                      : ListView.builder(
+                      : ListView.separated(
+                          padding: const EdgeInsets.all(16),
                           itemCount: _rows.length,
+                          separatorBuilder: (_, _) => const SizedBox(height: 10),
                           itemBuilder: (context, index) => _tile(_rows[index]),
                         ),
                 ),
@@ -91,33 +101,50 @@ class _ApprovalInboxPageState extends State<ApprovalInboxPage> {
     final id = row['id'] as int;
     final requester = (row['requester'] as Map<String, dynamic>?)?['name'] as String?;
     final type = row['request_type'] as String? ?? 'Pengajuan';
+    final status = row['status'] as String?;
     return Card(
-      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 10, 8, 8),
+        padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('$type #$id', style: Theme.of(context).textTheme.titleMedium),
-            Text('Pemohon: ${requester ?? '-'} · step ${row['current_step']}'),
+            Row(
+              children: [
+                Expanded(
+                  child: Text('Request #$id', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                ),
+                if (status != null)
+                  Text(status, style: const TextStyle(fontSize: 12, color: AppColors.mutedForeground)),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '$type #${row['approvable_id'] ?? id} · langkah ${row['current_step']}',
+              style: const TextStyle(fontFamily: plexMono, fontSize: 11, color: AppColors.mutedForeground),
+            ),
+            const SizedBox(height: 4),
+            Text('Pemohon: ${requester ?? '-'}', style: const TextStyle(fontSize: 12)),
             if (_canDecide)
               Align(
                 alignment: Alignment.centerRight,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    TextButton(
-                      key: Key('reject-$id'),
-                      onPressed: _busy ? null : () => _decide(id, 'Reject'),
-                      child: const Text('Tolak'),
-                    ),
-                    const SizedBox(width: 4),
-                    FilledButton(
-                      key: Key('approve-$id'),
-                      onPressed: _busy ? null : () => _decide(id, 'Approve'),
-                      child: const Text('Setujui'),
-                    ),
-                  ],
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      OutlinedButton(
+                        key: Key('reject-$id'),
+                        onPressed: _busy ? null : () => _decide(id, 'Reject'),
+                        child: const Text('Tolak'),
+                      ),
+                      const SizedBox(width: 8),
+                      FilledButton(
+                        key: Key('approve-$id'),
+                        onPressed: _busy ? null : () => _decide(id, 'Approve'),
+                        child: const Text('Setujui'),
+                      ),
+                    ],
+                  ),
                 ),
               ),
           ],

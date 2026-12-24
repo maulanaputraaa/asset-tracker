@@ -3,11 +3,13 @@ import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../app/theme.dart';
 import '../../core/api_client.dart';
 import '../../core/constants.dart';
 import '../../core/errors.dart';
 import '../transfer/transfer.dart';
 import '../../shared/widgets/error_view.dart';
+import '../../shared/widgets/status_badge.dart';
 
 class AssetDetailPage extends StatefulWidget {
   const AssetDetailPage({super.key, required this.api, required this.id});
@@ -31,7 +33,14 @@ class _AssetDetailPageState extends State<AssetDetailPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Detail aset')),
+      appBar: AppBar(
+        title: const Row(
+          children: [
+            Text('AETS / Aset / ', style: TextStyle(color: AppColors.mutedForeground)),
+            Text('Detail'),
+          ],
+        ),
+      ),
       body: Column(
         children: [
           Expanded(
@@ -43,29 +52,51 @@ class _AssetDetailPageState extends State<AssetDetailPage> {
                 final a = snap.data ?? {};
                 String nameOf(String key) => ((a[key] as Map<String, dynamic>?)?['name']).toString();
                 final rows = <MapEntry<String, String>>[
-                  MapEntry('Kode', '${a['asset_code'] ?? '-'}'),
+                  MapEntry('Kode aset', '${a['asset_code'] ?? '-'}'),
                   MapEntry('Nama', '${a['name'] ?? '-'}'),
-                  MapEntry('Status', '${a['status'] ?? '-'}'),
                   MapEntry('Kategori', a['category'] == null ? '-' : nameOf('category')),
                   MapEntry('Site', a['site'] == null ? '-' : nameOf('site')),
                   MapEntry('Lokasi', a['location'] == null ? '-' : nameOf('location')),
                   MapEntry('Merek', '${a['brand'] ?? '-'}'),
-                  MapEntry('Serial', '${a['serial_number'] ?? '-'}'),
+                  MapEntry('Serial number', '${a['serial_number'] ?? '-'}'),
                   MapEntry('Harga perolehan', '${a['purchase_cost'] ?? '-'}'),
                   MapEntry('UUID', '${a['uuid'] ?? '-'}'),
                 ];
-                return ListView.separated(
+                return ListView(
                   padding: const EdgeInsets.all(16),
-                  itemCount: rows.length,
-                  separatorBuilder: (_, _) => const Divider(height: 1),
-                  itemBuilder: (_, i) => ListTile(
-                    dense: true,
-                    title: Text(rows[i].key),
-                    trailing: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 220),
-                      child: Text(rows[i].value, textAlign: TextAlign.right),
+                  children: [
+                    Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(child: Text('${a['name'] ?? '-'}', style: Theme.of(context).textTheme.titleLarge)),
+                                const SizedBox(width: 8),
+                                StatusBadge('${a['status'] ?? '-'}'),
+                              ],
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              '${a['asset_code'] ?? '-'}',
+                              style: const TextStyle(fontFamily: plexMono, fontSize: 12, color: AppColors.mutedForeground),
+                            ),
+                            const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 14),
+                              child: Divider(height: 1),
+                            ),
+                            for (var i = 0; i < rows.length; i++) ...[
+                              if (i > 0) const SizedBox(height: 12),
+                              _FieldRow(label: rows[i].key, value: rows[i].value),
+                            ],
+                          ],
+                        ),
+                      ),
                     ),
-                  ),
+                  ],
                 );
               },
             ),
@@ -188,5 +219,25 @@ class _AssetDetailPageState extends State<AssetDetailPage> {
     } on ApiException catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
     }
+  }
+}
+
+/// Field detail ala web: label kecil muted di atas, nilai di bawah.
+class _FieldRow extends StatelessWidget {
+  const _FieldRow({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: const TextStyle(fontSize: 12, color: AppColors.mutedForeground)),
+        const SizedBox(height: 3),
+        Text(value, style: const TextStyle(fontSize: 14)),
+      ],
+    );
   }
 }

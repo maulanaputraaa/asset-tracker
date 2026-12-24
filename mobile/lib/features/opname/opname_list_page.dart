@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/theme.dart';
 import '../../core/api_client.dart';
 import '../../shared/widgets/error_view.dart';
 import 'opname_detail_page.dart';
@@ -34,25 +35,32 @@ class _OpnameListPageState extends State<OpnameListPage> {
             return ErrorView(message: '${snap.error}');
           }
           final rows = snap.data ?? [];
-          if (rows.isEmpty) return const Center(child: Text('Belum ada sesi opname.'));
           return RefreshIndicator(
             onRefresh: () async => setState(() => _future = widget.api.stockOpnames()),
-            child: ListView.separated(
-              itemCount: rows.length,
-              separatorBuilder: (_, _) => const Divider(height: 1),
-              itemBuilder: (_, i) {
-                final s = rows[i];
-                return ListTile(
-                  title: Text('${s['name'] ?? '-'}'),
-                  subtitle: Text('${(s['site'] as Map<String, dynamic>?)?['name'] ?? '-'} · ${s['status'] ?? '-'}'),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => OpnameDetailPage(api: widget.api, id: s['id'] as int)),
+            child: rows.isEmpty
+                ? ListView(children: const [Padding(padding: EdgeInsets.all(24), child: Center(child: Text('Belum ada sesi opname.')))])
+                : ListView.separated(
+                    padding: const EdgeInsets.all(16),
+                    itemCount: rows.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 8),
+                    itemBuilder: (_, i) {
+                      final s = rows[i];
+                      return Card(
+                        child: ListTile(
+                          title: Text('${s['name'] ?? '-'}', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500)),
+                          subtitle: Text(
+                            '${(s['site'] as Map<String, dynamic>?)?['name'] ?? '-'} · ${s['status'] ?? '-'}',
+                            style: const TextStyle(fontSize: 12, color: AppColors.mutedForeground),
+                          ),
+                          trailing: const Icon(Icons.chevron_right, size: 18, color: AppColors.mutedForeground),
+                          onTap: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(builder: (_) => OpnameDetailPage(api: widget.api, id: s['id'] as int)),
+                          ),
+                        ),
+                      );
+                    },
                   ),
-                );
-              },
-            ),
           );
         },
       ),

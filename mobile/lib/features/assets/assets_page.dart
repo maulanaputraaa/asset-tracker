@@ -1,9 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/theme.dart';
 import '../../core/api_client.dart';
 import '../../core/errors.dart';
 import '../../core/platform.dart';
 import '../../shared/models/asset.dart';
+import '../../shared/widgets/status_badge.dart';
 import '../approvals/approvals.dart';
 import '../opname/opname.dart';
 import '../scan/scan.dart';
@@ -99,7 +101,13 @@ class _AssetsPageState extends State<AssetsPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.api.userName == null ? 'Aset' : 'Aset · ${widget.api.userName}'),
+        title: const Row(
+          children: [
+            Text('AETS', style: TextStyle(color: AppColors.mutedForeground)),
+            Text(' / ', style: TextStyle(color: AppColors.mutedForeground)),
+            Text('Aset'),
+          ],
+        ),
         actions: [
           IconButton(tooltip: 'Stock opname', key: const Key('opname-button'), onPressed: _openOpname, icon: const Icon(Icons.fact_check_outlined)),
           if (widget.api.userRole == 'admin' || widget.api.userRole == 'teknisi')
@@ -115,15 +123,16 @@ class _AssetsPageState extends State<AssetsPage> {
       ),
       body: Column(
         children: [
+          _UserStrip(name: widget.api.userName, role: widget.api.userRole),
           Padding(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.fromLTRB(16, 4, 8, 0),
             child: Row(
               children: [
                 Expanded(
                   child: TextField(
                     key: const Key('search'),
                     controller: _search,
-                    decoration: const InputDecoration(hintText: 'Cari nama/kode aset', border: OutlineInputBorder(), isDense: true),
+                    decoration: const InputDecoration(hintText: 'Cari nama/kode aset'),
                     onSubmitted: (_) => _load(),
                   ),
                 ),
@@ -132,7 +141,7 @@ class _AssetsPageState extends State<AssetsPage> {
             ),
           ),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
             child: Row(
               children: [
                 if (cameraSupported)
@@ -140,7 +149,7 @@ class _AssetsPageState extends State<AssetsPage> {
                     child: FilledButton.icon(
                       key: const Key('scan-button'),
                       onPressed: _scan,
-                      icon: const Icon(Icons.qr_code_scanner),
+                      icon: const Icon(Icons.qr_code_scanner, size: 18),
                       label: const Text('Scan QR'),
                     ),
                   ),
@@ -149,7 +158,7 @@ class _AssetsPageState extends State<AssetsPage> {
                   child: OutlinedButton.icon(
                     key: const Key('lookup-button'),
                     onPressed: _manualLookup,
-                    icon: const Icon(Icons.keyboard),
+                    icon: const Icon(Icons.keyboard, size: 18),
                     label: const Text('Input kode/UUID'),
                   ),
                 ),
@@ -158,8 +167,8 @@ class _AssetsPageState extends State<AssetsPage> {
           ),
           if (_error != null)
             Padding(
-              padding: const EdgeInsets.all(12),
-              child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Text(_error!, style: const TextStyle(fontSize: 13, color: AppColors.destructive)),
             ),
           Expanded(
             child: _loading
@@ -167,24 +176,114 @@ class _AssetsPageState extends State<AssetsPage> {
                 : RefreshIndicator(
                     onRefresh: _load,
                     child: _rows.isEmpty
-                        ? ListView(children: const [Padding(padding: EdgeInsets.all(24), child: Center(child: Text('Tidak ada aset.')))])
-                        : ListView.separated(
-                            itemCount: _rows.length,
-                            separatorBuilder: (_, _) => const Divider(height: 1),
-                            itemBuilder: (_, i) {
-                              final a = _rows[i];
-                              return ListTile(
-                                title: Text(a.code),
-                                subtitle: Text('${a.name}${a.siteName == null ? '' : ' · ${a.siteName}'}'),
-                                trailing: Text(a.status),
-                                onTap: () => Navigator.push(
-                                  context,
-                                  MaterialPageRoute(builder: (_) => AssetDetailPage(api: widget.api, id: a.id)),
+                        ? ListView(
+                            children: const [
+                              Padding(
+                                padding: EdgeInsets.all(16),
+                                child: Card(
+                                  child: SizedBox(
+                                    height: 120,
+                                    child: Center(
+                                      child: Text(
+                                        'Tidak ada aset yang cocok',
+                                        style: TextStyle(fontSize: 13, color: AppColors.mutedForeground),
+                                      ),
+                                    ),
+                                  ),
                                 ),
-                              );
-                            },
+                              ),
+                            ],
+                          )
+                        : ListView.separated(
+                            padding: const EdgeInsets.fromLTRB(16, 2, 16, 16),
+                            itemCount: _rows.length,
+                            separatorBuilder: (_, _) => const SizedBox(height: 8),
+                            itemBuilder: (_, i) => _assetCard(_rows[i]),
                           ),
                   ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _assetCard(Asset a) {
+    return Card(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(6),
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => AssetDetailPage(api: widget.api, id: a.id)),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(a.code, style: const TextStyle(fontFamily: plexMono, fontSize: 11, color: AppColors.mutedForeground)),
+                    const SizedBox(height: 2),
+                    Text(a.name, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500)),
+                    if (a.siteName != null) ...[
+                      const SizedBox(height: 2),
+                      Text(a.siteName!, style: const TextStyle(fontSize: 12, color: AppColors.mutedForeground)),
+                    ],
+                    const SizedBox(height: 8),
+                    StatusBadge(a.status),
+                  ],
+                ),
+              ),
+              const Padding(
+                padding: EdgeInsets.only(top: 2),
+                child: Icon(Icons.chevron_right, size: 18, color: AppColors.mutedForeground),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Strip pengguna ala topbar web: avatar inisial + nama + role mono.
+class _UserStrip extends StatelessWidget {
+  const _UserStrip({required this.name, required this.role});
+
+  final String? name;
+  final String? role;
+
+  @override
+  Widget build(BuildContext context) {
+    final label = (name ?? '?').trim();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
+      child: Row(
+        children: [
+          Container(
+            width: 30,
+            height: 30,
+            alignment: Alignment.center,
+            decoration: const BoxDecoration(color: AppColors.foreground, shape: BoxShape.circle),
+            child: Text(
+              label.isEmpty ? '?' : label[0].toUpperCase(),
+              style: const TextStyle(fontFamily: plexMono, fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.background),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(name ?? 'Guest', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
+                Text(
+                  (role ?? '-').toUpperCase(),
+                  style: const TextStyle(fontFamily: plexMono, fontSize: 10, letterSpacing: 0.6, color: AppColors.mutedForeground),
+                ),
+              ],
+            ),
           ),
         ],
       ),

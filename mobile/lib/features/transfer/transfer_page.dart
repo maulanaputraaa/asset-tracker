@@ -67,27 +67,37 @@ class _TransferPageState extends State<TransferPage> {
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              DropdownButtonFormField<int>(
-                key: const Key('transfer-to-site-field'),
-                initialValue: _toSiteId,
-                decoration: const InputDecoration(labelText: 'Site tujuan'),
-                items: [
-                  for (final s in targets) DropdownMenuItem(value: s['id'] as int, child: Text('${s['name']}')),
-                ],
-                onChanged: (v) => setState(() => _toSiteId = v),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                key: const Key('transfer-reason-field'),
-                controller: _reason,
-                maxLines: 3,
-                decoration: const InputDecoration(labelText: 'Alasan (opsional)'),
-              ),
-              const SizedBox(height: 16),
-              FilledButton(
-                key: const Key('transfer-submit-button'),
-                onPressed: _toSiteId == null || _saving ? null : _submit,
-                child: Text(_saving ? 'Mengirim...' : 'Kirim pengajuan'),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      DropdownButtonFormField<int>(
+                        key: const Key('transfer-to-site-field'),
+                        initialValue: _toSiteId,
+                        decoration: const InputDecoration(labelText: 'Site tujuan'),
+                        items: [
+                          for (final s in targets) DropdownMenuItem(value: s['id'] as int, child: Text('${s['name']}')),
+                        ],
+                        onChanged: (v) => setState(() => _toSiteId = v),
+                      ),
+                      const SizedBox(height: 14),
+                      TextField(
+                        key: const Key('transfer-reason-field'),
+                        controller: _reason,
+                        maxLines: 3,
+                        decoration: const InputDecoration(labelText: 'Alasan (opsional)'),
+                      ),
+                      const SizedBox(height: 18),
+                      FilledButton(
+                        key: const Key('transfer-submit-button'),
+                        onPressed: _toSiteId == null || _saving ? null : _submit,
+                        child: Text(_saving ? 'Mengirim...' : 'Kirim pengajuan'),
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ],
           );
