@@ -18,6 +18,7 @@ use App\Models\Site;
 use App\Models\Tenant;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Hash;
 use Laravel\Sanctum\Sanctum;
@@ -445,6 +446,27 @@ class TenantIsolationRbacTest extends TestCase
             $this->postJson('/api/login', ['email' => "spray{$i}@example.com", 'password' => 'salah'])->assertUnauthorized();
         }
         $this->postJson('/api/login', ['email' => 'fresh@example.com', 'password' => 'salah'])->assertStatus(429);
+    }
+
+    public function test_health_endpoint_reports_app_database_queue_reverb(): void
+    {
+        // Reverb disimulasikan dengan socket lokal di port acak.
+        $server = stream_socket_server('tcp://127.0.0.1:0');
+        $address = stream_socket_get_name($server, false);
+        $port = (int) substr($address, strrpos($address, ':') + 1);
+        config(['broadcasting.connections.reverb.options.port' => $port]);
+
+        // Worker queue belum memberi heartbeat → degraded.
+        $this->getJson('/api/health')
+            ->assertStatus(503)
+            ->assertJson(['status' => 'degraded', 'checks' => ['app' => true, 'database' => true, 'queue' => false, 'reverb' => true]]);
+
+        Cache::put('queue:heartbeat', time(), 120);
+        $this->getJson('/api/health')
+            ->assertOk()
+            ->assertJson(['status' => 'ok', 'checks' => ['app' => true, 'database' => true, 'queue' => true, 'reverb' => true]]);
+
+        fclose($server);
     }
 
     public function test_approval_step_user_approver_only_allows_that_user(): void

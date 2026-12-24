@@ -45,7 +45,10 @@ php artisan migrate --seed
 php artisan serve --port=8011
 php artisan reverb:start --host=127.0.0.1 --port=8080   # WebSocket notifikasi real-time
 php artisan queue:work                                   # worker laporan PDF/Excel async
+php artisan schedule:work                                # scheduler: health:check tiap menit (alert via log)
 ```
+
+Health check: `GET http://127.0.0.1:8011/api/health` → `200 {"status":"ok","checks":{"app":true,"database":true,"queue":true,"reverb":true}}`, atau `503` + `status:"degraded"` bila ada yang mati (queue = heartbeat worker < 120 detik). Command `php artisan health:check` untuk uptime monitor eksternal; exit 1 + `Log::error` saat ada yang gagal.
 
 Web (port 3000):
 
@@ -66,7 +69,7 @@ Buka `http://localhost:3000` (landing publik), lalu `/login` dengan akun demo.
 
 ```powershell
 cd backend
-php artisan test        # 30 test, 241 assertion — butuh DB MySQL asset_tracker_test
+php artisan test        # 31 test, 245 assertion — butuh DB MySQL asset_tracker_test
 ```
 
 `backend/phpunit.xml` memakai koneksi MySQL `asset_tracker_test` (bukan `:memory:`). Buat database kosong sebelum menjalankan test:

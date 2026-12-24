@@ -21,8 +21,10 @@ use App\Http\Controllers\DamageReportController;
 use App\Http\Controllers\LocationHistoryController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\ApprovalWorkflowController;
+use App\Http\Controllers\HealthController;
 
 // Public routes (login/register)
+Route::get('/health', [HealthController::class, 'show']);
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:login')->name('login');
 Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:register');
 

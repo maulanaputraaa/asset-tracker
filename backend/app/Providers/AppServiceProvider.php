@@ -4,6 +4,8 @@ namespace App\Providers;
 
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
@@ -31,5 +33,14 @@ class AppServiceProvider extends ServiceProvider
                 Limit::perMinute(30)->by($request->ip()),
             ]);
         }
+
+        // Detak jantung worker queue (dibaca HealthCheck); dicicil 15 detik agar tidak menulis cache tiap loop.
+        Queue::looping(function (): void {
+            static $last = 0;
+            if (time() - $last >= 15) {
+                Cache::put('queue:heartbeat', time(), 120);
+                $last = time();
+            }
+        });
     }
 }
