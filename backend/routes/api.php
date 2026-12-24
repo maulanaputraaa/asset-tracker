@@ -21,6 +21,7 @@ use App\Http\Controllers\DamageReportController;
 use App\Http\Controllers\LocationHistoryController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\ApprovalWorkflowController;
+use App\Http\Controllers\DeviceTokenController;
 use App\Http\Controllers\HealthController;
 
 // Public routes (login/register)
@@ -70,6 +71,8 @@ Route::middleware(['auth:sanctum', 'tenant'])->group(function () {
     Route::post('stock-opnames/{stockOpname}/finalize', [StockOpnameController::class, 'finalize'])->middleware('role:admin,teknisi');
 
     // Approvals (FR-6A: admin & teknisi bisa approve)
+    Route::post('device-tokens', [DeviceTokenController::class, 'store']);
+    Route::delete('device-tokens', [DeviceTokenController::class, 'destroy']);
     Route::get('approvals/pending', [ApprovalController::class, 'pending']);
     Route::post('approvals/{approvalRequest}/decide', [ApprovalController::class, 'decide'])->middleware('role:admin,teknisi');
 

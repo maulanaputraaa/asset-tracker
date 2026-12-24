@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use App\Concerns\BelongsToTenant;
+use App\Jobs\SendPushNotification;
 
 class ApprovalRequest extends Model
 {
@@ -28,7 +29,7 @@ class ApprovalRequest extends Model
 
     public static function openFor(Model $approvable, ApprovalWorkflow $workflow, User $requester): self
     {
-        return static::create([
+        $request = static::create([
             'tenant_id' => $requester->tenant_id,
             'workflow_id' => $workflow->id,
             'approvable_type' => $approvable::class,
@@ -37,5 +38,27 @@ class ApprovalRequest extends Model
             'current_step' => 1,
             'status' => 'Pending',
         ]);
+
+        // Push FCM ke approver step 1 sejajar notifikasi Reverb; approver harus satu tenant.
+        $step = $workflow->steps()->where('step_order', 1)->first();
+        if ($step) {
+            $approvers = User::where('tenant_id', $requester->tenant_id)
+                ->where('id', '!=', $requester->id)
+                ->when($step->approver_type === 'role'
+                    ? $step->approver_value : null, fn ($q, $role) => $q->where('role', $role))
+                ->when($step->approver_type !== 'role', fn ($q) => $q->whereKey((int) $step->approver_value))
+                ->pluck('id')->all();
+
+            if ($approvers !== []) {
+                SendPushNotification::dispatch(
+                    $approvers,
+                    'Approval baru',
+                    "Pengajuan #{$request->id} menunggu persetujuan Anda.",
+                    ['approval_request_id' => $request->id],
+                );
+            }
+        }
+
+        return $request;
     }
 }

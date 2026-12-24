@@ -50,6 +50,8 @@ php artisan schedule:work                                # scheduler: health:che
 
 Health check: `GET http://127.0.0.1:8011/api/health` → `200 {"status":"ok","checks":{"app":true,"database":true,"queue":true,"reverb":true}}`, atau `503` + `status:"degraded"` bila ada yang mati (queue = heartbeat worker < 120 detik). Command `php artisan health:check` untuk uptime monitor eksternal; exit 1 + `Log::error` saat ada yang gagal.
 
+Push notification FCM (HTTP v1): isi `FIREBASE_CREDENTIALS` di `backend/.env` dengan path absolut file service account Firebase (di luar repo, jangan commit). Kosong = push dilewati + `Log::warning`, aplikasi tetap jalan. Endpoint `POST /device-tokens` (auth Sanctum, body `{token, platform}`) dan `DELETE /device-tokens` (body `{token}`); push "Approval baru" dikirim ke approver satu tenant lewat queue saat pengajuan dibuat.
+
 Web (port 3000):
 
 ```powershell
@@ -69,7 +71,7 @@ Buka `http://localhost:3000` (landing publik), lalu `/login` dengan akun demo.
 
 ```powershell
 cd backend
-php artisan test        # 31 test, 245 assertion — butuh DB MySQL asset_tracker_test
+php artisan test        # 36 test, 262 assertion — butuh DB MySQL asset_tracker_test
 ```
 
 `backend/phpunit.xml` memakai koneksi MySQL `asset_tracker_test` (bukan `:memory:`). Buat database kosong sebelum menjalankan test:
