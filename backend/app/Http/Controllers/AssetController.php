@@ -33,24 +33,7 @@ class AssetController extends Controller
     public function store(Request $request): JsonResponse
     {
         $tenantId = $request->user()->tenant_id;
-
-        $request->validate([
-            'name' => 'required|string|max:255',
-            'category_id' => ['required', Rule::exists('asset_categories', 'id')->where('tenant_id', $tenantId)],
-            'vendor_id' => ['nullable', Rule::exists('vendors', 'id')->where('tenant_id', $tenantId)],
-            'site_id' => ['required', Rule::exists('sites', 'id')->where('tenant_id', $tenantId)],
-            'location_id' => ['nullable', Rule::exists('locations', 'id')->where('tenant_id', $tenantId)],
-            'department_id' => ['nullable', Rule::exists('departments', 'id')->where('tenant_id', $tenantId)],
-            'brand' => 'nullable|string|max:255',
-            'model' => 'nullable|string|max:255',
-            'serial_number' => 'nullable|string|max:255',
-            'purchase_cost' => 'nullable|numeric|min:0',
-            'purchase_date' => 'nullable|date',
-            'warranty_expiry_date' => 'nullable|date',
-            'salvage_value' => 'nullable|numeric|min:0',
-            'specifications' => 'nullable|array',
-            'documents' => 'nullable|array',
-        ]);
+        $this->validateAsset($request, creating: true);
 
         $asset = DB::transaction(function () use ($request, $tenantId) {
             Tenant::whereId($tenantId)->lockForUpdate()->first();
@@ -87,13 +70,27 @@ class AssetController extends Controller
 
     public function update(Request $request, Asset $asset): JsonResponse
     {
+        $this->validateAsset($request, creating: false);
+
+        $asset->update($request->only([
+            'name', 'category_id', 'vendor_id', 'site_id', 'location_id', 'department_id',
+            'brand', 'model', 'serial_number', 'purchase_cost', 'purchase_date',
+            'warranty_expiry_date', 'salvage_value', 'specifications', 'documents', 'status',
+        ]));
+
+        return response()->json($asset->load(['category', 'site', 'location']));
+    }
+
+    private function validateAsset(Request $request, bool $creating): void
+    {
         $tenantId = $request->user()->tenant_id;
+        $state = $creating ? 'required' : 'sometimes';
 
         $request->validate([
-            'name' => 'sometimes|string|max:255',
-            'category_id' => ['sometimes', Rule::exists('asset_categories', 'id')->where('tenant_id', $tenantId)],
+            'name' => "$state|string|max:255",
+            'category_id' => [$state, Rule::exists('asset_categories', 'id')->where('tenant_id', $tenantId)],
             'vendor_id' => ['nullable', Rule::exists('vendors', 'id')->where('tenant_id', $tenantId)],
-            'site_id' => ['nullable', Rule::exists('sites', 'id')->where('tenant_id', $tenantId)],
+            'site_id' => [$creating ? 'required' : 'nullable', Rule::exists('sites', 'id')->where('tenant_id', $tenantId)],
             'location_id' => ['nullable', Rule::exists('locations', 'id')->where('tenant_id', $tenantId)],
             'department_id' => ['nullable', Rule::exists('departments', 'id')->where('tenant_id', $tenantId)],
             'brand' => 'nullable|string|max:255',
@@ -107,14 +104,6 @@ class AssetController extends Controller
             'documents' => 'nullable|array',
             'status' => 'sometimes|in:Registered,Available,In Use,In Transit,Under Maintenance,Damaged,Lost,Disposed',
         ]);
-
-        $asset->update($request->only([
-            'name', 'category_id', 'vendor_id', 'site_id', 'location_id', 'department_id',
-            'brand', 'model', 'serial_number', 'purchase_cost', 'purchase_date',
-            'warranty_expiry_date', 'salvage_value', 'specifications', 'documents', 'status',
-        ]));
-
-        return response()->json($asset->load(['category', 'site', 'location']));
     }
 
     public function destroy(Asset $asset): JsonResponse

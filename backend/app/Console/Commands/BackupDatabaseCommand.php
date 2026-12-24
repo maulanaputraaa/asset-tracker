@@ -3,9 +3,8 @@
 namespace App\Console\Commands;
 
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\Process;
 
-// AC13: backup harian + retensi 7 hari. Dump ditampung di memori (DB demo kecil); pindah ke stream kalau DB > 1 GB.
+// AC13: backup harian + retensi 7 hari. Dump dialirkan langsung ke gzip (aman untuk DB besar).
 class BackupDatabaseCommand extends Command
 {
     protected $signature = 'backup:run {--path= : Folder output (default storage/app/backups)}';
@@ -20,21 +19,34 @@ class BackupDatabaseCommand extends Command
         }
 
         $db = config('database.connections.mysql');
-        $result = Process::env(['MYSQL_PWD' => $db['password']])
-            ->timeout(600)
-            ->run([
-                'mysqldump', '--single-transaction', '--routines', '--no-tablespaces',
-                '--add-drop-table', '-h', $db['host'], '-P', (string) $db['port'],
-                '-u', $db['username'], $db['database'],
-            ]);
+        $file = rtrim($dir, '/\\').DIRECTORY_SEPARATOR.'backup-'.date('Ymd-His').'.sql.gz';
 
-        if ($result->failed()) {
-            $this->error('mysqldump gagal: '.trim($result->errorOutput()));
+        $proc = proc_open([
+            'mysqldump', '--single-transaction', '--routines', '--no-tablespaces',
+            '--add-drop-table', '-h', $db['host'], '-P', (string) $db['port'],
+            '-u', $db['username'], $db['database'],
+        ], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, ['MYSQL_PWD' => $db['password']] + getenv());
+
+        if (! is_resource($proc)) {
+            $this->error('mysqldump tidak bisa dijalankan.');
             return self::FAILURE;
         }
 
-        $file = rtrim($dir, '/\\').DIRECTORY_SEPARATOR.'backup-'.date('Ymd-His').'.sql.gz';
-        file_put_contents($file, gzencode($result->output(), 9));
+        $gz = gzopen($file, 'wb9');
+        while (! feof($pipes[1])) {
+            gzwrite($gz, (string) fread($pipes[1], 65536));
+        }
+        gzclose($gz);
+        $err = trim((string) stream_get_contents($pipes[2]));
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        $code = proc_close($proc);
+
+        if ($code !== 0) {
+            @unlink($file);
+            $this->error('mysqldump gagal: '.$err);
+            return self::FAILURE;
+        }
 
         $days = (int) env('BACKUP_RETENTION_DAYS', 7);
         $pruned = 0;
