@@ -34,8 +34,10 @@ class FirebasePush
 
         foreach ($tokens as $token) {
             try {
+                // FID (Firebase Installation ID) dikirim lewat field `fid`; token registrasi lama
+                // selalu mengandung ':' jadi tetap lewat `token` selama masa transisi.
                 $message = [
-                    'token' => $token,
+                    (str_contains($token, ':') ? 'token' : 'fid') => $token,
                     'notification' => ['title' => $title, 'body' => $body],
                 ];
                 // Array kosong ter-encode jadi [] (JSON list) dan ditolak FCM; kirim hanya bila ada isi.

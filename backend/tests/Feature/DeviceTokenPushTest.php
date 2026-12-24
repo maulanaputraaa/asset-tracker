@@ -144,12 +144,17 @@ PEM;
             && $req['grant_type'] === 'urn:ietf:params:oauth:grant-type:jwt-bearer');
         Http::assertSent(fn ($req) => str_ends_with($req->url(), '/v1/projects/aets-d6027/messages:send')
             && $req->hasHeader('Authorization', 'Bearer ya29.fake')
-            && $req['message']['token'] === 'tok-admin-a'
+            && $req['message']['fid'] === 'tok-admin-a'
             && $req['message']['data']['approval_request_id'] === '7');
 
         app(FirebasePush::class)->send(['tok-admin-a'], 'Tanpa data', 'Isi');
         Http::assertSent(fn ($req) => str_ends_with($req->url(), '/messages:send')
             && ! isset($req['message']['data']));
+
+        // Token registrasi lama (mengandung ':') tetap dikirim lewat field `token`.
+        app(FirebasePush::class)->send(['legacy:apa91b-abc'], 'Judul', 'Isi');
+        Http::assertSent(fn ($req) => str_ends_with($req->url(), '/messages:send')
+            && ($req['message']['token'] ?? null) === 'legacy:apa91b-abc');
 
         @unlink($path);
         putenv('FIREBASE_CREDENTIALS');
