@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -55,6 +56,36 @@ void main() {
     expect(api.pendingCount, 1);
     expect(await api.syncPending(), 0);
     expect(api.pendingCount, 1);
+  });
+
+  test('ajukan transfer mengirim payload dan antre saat offline; sites baca data', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    var path = '';
+    String saved = '';
+    server.listen((req) async {
+      path = req.uri.path;
+      saved = await utf8.decoder.bind(req).join();
+      req.response
+        ..statusCode = path == '/api/sites' ? 200 : 201
+        ..headers.contentType = ContentType.json
+        ..write(path == '/api/sites' ? '{"data":[{"id":2,"name":"Site 2"},{"id":1,"name":"Gudang"}]}' : '{"message":"Transfers created."}');
+      await req.response.close();
+    });
+    final api = ApiClient(baseUrl: 'http://127.0.0.1:${server.port}/api')..restoreSession('tok', 'Karyawan', 'karyawan');
+    final sites = await api.sites();
+    expect(sites.map((s) => s['name']), ['Site 2', 'Gudang']);
+    await api.createTransfer(11, 1, 2, 'uji');
+    expect(path, '/api/transfers');
+    expect(jsonDecode(saved), {'asset_ids': [11], 'from_site_id': 1, 'to_site_id': 2, 'reason': 'uji'});
+    await server.close(force: true);
+
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final offline = ApiClient(baseUrl: 'http://127.0.0.1:9/api')..attachPrefs(prefs);
+    offline.restoreSession('tok', 'Karyawan', 'karyawan');
+    final queued = await offline.createTransfer(11, 1, 2, '');
+    expect(queued['queued'], true);
+    expect(offline.pendingCount, 1);
   });
 
   test('lapor kerusakan dengan foto mengirim multipart dan tidak masuk antrean offline', () async {

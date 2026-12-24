@@ -421,6 +421,24 @@ class TenantIsolationRbacTest extends TestCase
         $this->postJson("/api/approvals/{$req->id}/decide", ['action' => 'Approve'])->assertOk();
     }
 
+    public function test_approval_step_user_approver_only_allows_that_user(): void
+    {
+        $workflow = ApprovalWorkflow::create(['tenant_id' => $this->a->id, 'request_type' => 'Asset', 'name' => 'WF User Tertentu', 'is_active' => true]);
+        ApprovalWorkflowStep::create(['workflow_id' => $workflow->id, 'step_order' => 1, 'approver_type' => 'user', 'approver_value' => (string) $this->adminA->id]);
+        $req = ApprovalRequest::create([
+            'tenant_id' => $this->a->id, 'workflow_id' => $workflow->id,
+            'approvable_type' => Asset::class, 'approvable_id' => $this->assetA->id,
+            'requester_id' => $this->karyawanA->id, 'current_step' => 1, 'status' => 'Pending',
+        ]);
+
+        // Teknisi bukan approver user yang ditunjuk -> 403; adminA (user id cocok) -> 200.
+        Sanctum::actingAs($this->teknisiA);
+        $this->postJson("/api/approvals/{$req->id}/decide", ['action' => 'Approve'])->assertForbidden();
+
+        Sanctum::actingAs($this->adminA);
+        $this->postJson("/api/approvals/{$req->id}/decide", ['action' => 'Approve'])->assertOk();
+    }
+
     public function test_approval_decision_broadcasts_tenant_notification(): void
     {
         Event::fake([TenantNotification::class]);
