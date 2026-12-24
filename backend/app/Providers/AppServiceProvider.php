@@ -24,9 +24,12 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         // Kunci per email+IP: user di satu IP NAT tidak saling mengunci, dan akun orang lain tidak bisa dikunci dari IP lain.
+        // Batas per IP tambahan menutup spread akun dari satu sumber.
         foreach (['login', 'register'] as $name) {
-            RateLimiter::for($name, fn (Request $request) => Limit::perMinute(5)
-                ->by(Str::lower((string) $request->input('email')).'|'.$request->ip()));
+            RateLimiter::for($name, fn (Request $request) => [
+                Limit::perMinute(5)->by(Str::lower((string) $request->input('email')).'|'.$request->ip()),
+                Limit::perMinute(30)->by($request->ip()),
+            ]);
         }
     }
 }

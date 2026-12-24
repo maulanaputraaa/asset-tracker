@@ -438,6 +438,15 @@ class TenantIsolationRbacTest extends TestCase
         $this->postJson('/api/login', ['email' => 'other@example.com', 'password' => 'salah'])->assertUnauthorized();
     }
 
+    public function test_login_rate_limit_per_ip_blocks_email_spray(): void
+    {
+        // 30 email berbeda dari satu IP → percobaan ke-31 kena 429 walau email masih baru.
+        for ($i = 0; $i < 30; $i++) {
+            $this->postJson('/api/login', ['email' => "spray{$i}@example.com", 'password' => 'salah'])->assertUnauthorized();
+        }
+        $this->postJson('/api/login', ['email' => 'fresh@example.com', 'password' => 'salah'])->assertStatus(429);
+    }
+
     public function test_approval_step_user_approver_only_allows_that_user(): void
     {
         $workflow = ApprovalWorkflow::create(['tenant_id' => $this->a->id, 'request_type' => 'Asset', 'name' => 'WF User Tertentu', 'is_active' => true]);
