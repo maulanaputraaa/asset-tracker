@@ -100,6 +100,15 @@ class ApiClient {
     await _send('DELETE', '/device-tokens', body: {'token': token});
   }
 
+  /// Daftar approval yang menunggu keputusan approver.
+  Future<List<Map<String, dynamic>>> pendingApprovals() async =>
+      ((await _send('GET', '/approvals/pending')) as List).cast<Map<String, dynamic>>();
+
+  /// Approve / Reject / RequestChanges approval_request.
+  Future<void> decideApproval(int id, String action) async {
+    await _send('POST', '/approvals/$id/decide', body: {'action': action});
+  }
+
   Future<List<Map<String, dynamic>>> assets({String? search}) async {
     final json = await _send('GET', '/assets', query: {
       'per_page': '50',

@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/api_client.dart';
 import '../core/session_store.dart';
+import '../features/approvals/approvals.dart';
 import '../features/assets/assets.dart';
 import '../features/auth/auth.dart';
 import '../features/notifications/notifications.dart';
@@ -24,6 +25,18 @@ class AetsApp extends StatefulWidget {
 
 class _AetsAppState extends State<AetsApp> {
   late final ApiClient api = widget.client ?? ApiClient();
+  final _navigator = GlobalKey<NavigatorState>();
+
+  @override
+  void initState() {
+    super.initState();
+    widget.push?.bindApprovalOpen(_openApprovals);
+  }
+
+  void _openApprovals() {
+    if (!api.isLoggedIn) return;
+    _navigator.currentState?.push(MaterialPageRoute(builder: (_) => ApprovalInboxPage(api: api)));
+  }
 
   void _onAuthChanged() {
     final prefs = widget.prefs;
@@ -36,6 +49,7 @@ class _AetsAppState extends State<AetsApp> {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'AETS Mobile',
+      navigatorKey: _navigator,
       theme: appTheme(),
       home: api.isLoggedIn
           ? AssetsPage(api: api, onLoggedOut: _onAuthChanged, onBeforeLogout: widget.push?.unregister)

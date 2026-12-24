@@ -8,7 +8,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/api_client.dart';
 
-/// Push FCM: daftar token sesudah login, hapus saat logout, notifikasi lokal saat foreground.
+/// Push FCM: daftar FID (Firebase Installation ID) sesudah login, hapus saat logout,
+/// notifikasi lokal saat foreground, dan buka halaman approval saat notifikasi diketuk.
 /// No-op di platform tanpa Firebase (web/desktop) dan aman bila google-services belum siap.
 class PushService {
   PushService(this.api);
@@ -18,8 +19,12 @@ class PushService {
   static const _channelId = 'aets_push';
 
   final _local = FlutterLocalNotificationsPlugin();
-  StreamSubscription<String>? _refreshSub;
+  StreamSubscription<String>? _registeredSub;
+  StreamSubscription<RemoteMessage>? _openSub;
+  String? _fid;
   bool _ready = false;
+  bool _pendingApprovalTap = false;
+  void Function()? _onApprovalOpened;
 
   bool get _supported =>
       !kIsWeb && (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS);
@@ -37,26 +42,58 @@ class PushService {
           android: AndroidInitializationSettings('@mipmap/ic_launcher'),
           iOS: DarwinInitializationSettings(),
         ),
+        onDidReceiveNotificationResponse: (response) {
+          if (response.payload == 'approval') _handleApprovalTap(true);
+        },
       );
+      if (defaultTargetPlatform == TargetPlatform.android) {
+        // Channel harus ada sebelum push background tiba agar tidak jatuh ke channel default.
+        await _local
+            .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
+            ?.createNotificationChannel(const AndroidNotificationChannel(
+              _channelId,
+              'Notifikasi AETS',
+              description: 'Pengajuan approval dan update aset',
+              importance: Importance.high,
+            ));
+      }
       FirebaseMessaging.onMessage.listen(_showForeground);
-      // Backend kirim via FCM v1 `token`; tetap pakai registration token API (bukan FID).
-      // ignore: deprecated_member_use
-      _refreshSub = messaging.onTokenRefresh.listen((token) {
-        if (api.isLoggedIn) unawaited(_saveToken(token));
+      _openSub = FirebaseMessaging.onMessageOpenedApp.listen((m) => _handleApprovalTap(m.data['approval_request_id'] != null));
+      unawaited(messaging.getInitialMessage().then((m) {
+        if (m != null) _handleApprovalTap(m.data['approval_request_id'] != null);
+      }));
+      // FID menggantikan registration token API yang deprecated; register() aktif hanya
+      // bila meta-data firebase_messaging_installation_id_enabled=true / Info.plist diset.
+      _registeredSub = messaging.onRegistered.listen((fid) {
+        _fid = fid;
+        if (api.isLoggedIn) unawaited(_saveToken(fid));
       });
+      await messaging.register();
       _ready = true;
     } catch (_) {
       _ready = false; // push opsional; aplikasi tetap jalan tanpa Firebase
     }
   }
 
-  /// Ambil FCM token sesudah login lalu kirim ke POST /device-tokens.
+  /// Daftarkan callback pembuka halaman approval; tap yang tertunda saat init dijalankan di sini.
+  void bindApprovalOpen(void Function() callback) {
+    _onApprovalOpened = callback;
+    if (_pendingApprovalTap) {
+      _pendingApprovalTap = false;
+      callback();
+    }
+  }
+
+  /// Kirim FID sesudah login ke POST /device-tokens.
   Future<void> registerForUser() async {
     if (!_ready || !api.isLoggedIn) return;
     try {
-      // ignore: deprecated_member_use
-      final token = await FirebaseMessaging.instance.getToken();
-      if (token != null) await _saveToken(token);
+      final fid = _fid;
+      if (fid != null) {
+        await _saveToken(fid);
+      } else {
+        await FirebaseMessaging.instance.register(); // hasil lewat onRegistered
+      }
     } catch (_) {
       // abaikan; login tetap sukses walau push gagal
     }
@@ -85,7 +122,17 @@ class PushService {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(prefsTokenKey, token);
     } catch (_) {
-      // gagal jaringan: dicoba lagi lewat onTokenRefresh / login berikutnya
+      // gagal jaringan: dicoba lagi lewat onRegistered / login berikutnya
+    }
+  }
+
+  void _handleApprovalTap(bool isApproval) {
+    if (!isApproval) return;
+    final callback = _onApprovalOpened;
+    if (callback != null) {
+      callback();
+    } else {
+      _pendingApprovalTap = true;
     }
   }
 
@@ -96,6 +143,7 @@ class PushService {
       id: notification.hashCode,
       title: notification.title,
       body: notification.body,
+      payload: message.data['approval_request_id'] != null ? 'approval' : null,
       notificationDetails: const NotificationDetails(
         android: AndroidNotificationDetails(
           _channelId,
@@ -110,7 +158,9 @@ class PushService {
   }
 
   Future<void> dispose() async {
-    await _refreshSub?.cancel();
-    _refreshSub = null;
+    await _registeredSub?.cancel();
+    _registeredSub = null;
+    await _openSub?.cancel();
+    _openSub = null;
   }
 }

@@ -155,4 +155,30 @@ void main() {
     expect(prefs.getString(PushService.prefsTokenKey), isNull);
     await server.close(force: true);
   });
+
+  test('daftar approval pending dan kirim keputusan lewat API', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final seen = <String>[];
+    server.listen((req) async {
+      final body = await utf8.decoder.bind(req).join();
+      seen.add('${req.method} ${req.uri.path} $body');
+      req.response
+        ..statusCode = 200
+        ..headers.contentType = ContentType.json
+        ..write(req.uri.path.endsWith('/pending')
+            ? '[{"id":7,"request_type":"Asset","current_step":1,"requester":{"name":"Karyawan A"}}]'
+            : '{"message":"Approved."}');
+      await req.response.close();
+    });
+
+    final api = ApiClient(baseUrl: 'http://127.0.0.1:${server.port}/api')..restoreSession('tok', 'Admin', 'admin');
+    final rows = await api.pendingApprovals();
+    expect(rows.single['id'], 7);
+    expect((rows.single['requester'] as Map)['name'], 'Karyawan A');
+    await api.decideApproval(7, 'Approve');
+
+    expect(seen[0], 'GET /api/approvals/pending ');
+    expect(seen[1], 'POST /api/approvals/7/decide {"action":"Approve"}');
+    await server.close(force: true);
+  });
 }

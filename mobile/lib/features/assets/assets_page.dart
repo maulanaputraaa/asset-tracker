@@ -4,6 +4,7 @@ import '../../core/api_client.dart';
 import '../../core/errors.dart';
 import '../../core/platform.dart';
 import '../../shared/models/asset.dart';
+import '../approvals/approvals.dart';
 import '../opname/opname.dart';
 import '../scan/scan.dart';
 import 'asset_detail_page.dart';
@@ -79,6 +80,11 @@ class _AssetsPageState extends State<AssetsPage> {
     if (mounted) setState(() {});
   }
 
+  Future<void> _openApprovals() async {
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => ApprovalInboxPage(api: widget.api)));
+    if (mounted) setState(() {});
+  }
+
   Future<void> _sync() async {
     final sent = await widget.api.syncPending();
     if (!mounted) return;
@@ -96,6 +102,8 @@ class _AssetsPageState extends State<AssetsPage> {
         title: Text(widget.api.userName == null ? 'Aset' : 'Aset · ${widget.api.userName}'),
         actions: [
           IconButton(tooltip: 'Stock opname', key: const Key('opname-button'), onPressed: _openOpname, icon: const Icon(Icons.fact_check_outlined)),
+          if (widget.api.userRole == 'admin' || widget.api.userRole == 'teknisi')
+            IconButton(tooltip: 'Persetujuan', key: const Key('approvals-button'), onPressed: _openApprovals, icon: const Icon(Icons.approval_outlined)),
           if (widget.api.pendingCount > 0)
             IconButton(
               tooltip: 'Sinkronkan ${widget.api.pendingCount} data offline',
