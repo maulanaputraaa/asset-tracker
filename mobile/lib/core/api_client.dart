@@ -90,6 +90,16 @@ class ApiClient {
     userRole = null;
   }
 
+  /// Daftarkan token push perangkat milik user login.
+  Future<void> registerDeviceToken(String token, {required String platform}) async {
+    await _send('POST', '/device-tokens', body: {'token': token, 'platform': platform});
+  }
+
+  /// Hapus token push saat logout.
+  Future<void> deleteDeviceToken(String token) async {
+    await _send('DELETE', '/device-tokens', body: {'token': token});
+  }
+
   Future<List<Map<String, dynamic>>> assets({String? search}) async {
     final json = await _send('GET', '/assets', query: {
       'per_page': '50',

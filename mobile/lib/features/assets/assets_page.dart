@@ -9,10 +9,13 @@ import '../scan/scan.dart';
 import 'asset_detail_page.dart';
 
 class AssetsPage extends StatefulWidget {
-  const AssetsPage({super.key, required this.api, required this.onLoggedOut});
+  const AssetsPage({super.key, required this.api, required this.onLoggedOut, this.onBeforeLogout});
 
   final ApiClient api;
   final VoidCallback onLoggedOut;
+
+  /// Dijalankan sebelum token Sanctum dibuang (mis. hapus device token push).
+  final Future<void> Function()? onBeforeLogout;
 
   @override
   State<AssetsPage> createState() => _AssetsPageState();
@@ -53,6 +56,7 @@ class _AssetsPageState extends State<AssetsPage> {
   }
 
   Future<void> _logout() async {
+    await widget.onBeforeLogout?.call();
     await widget.api.logout();
     widget.onLoggedOut();
   }

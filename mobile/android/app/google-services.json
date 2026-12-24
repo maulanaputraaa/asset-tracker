@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "316117895716",
+    "project_id": "aets-d6027",
+    "storage_bucket": "aets-d6027.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:316117895716:android:f277d2e28d457d6c80a6b1",
+        "android_client_info": {
+          "package_name": "com.maulanaputraaa.aets_mobile"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA7bNYl3UCX-FWo16aOV0ifkIZsWaZagCw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

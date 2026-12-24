@@ -7,14 +7,16 @@ import '../core/api_client.dart';
 import '../core/session_store.dart';
 import '../features/assets/assets.dart';
 import '../features/auth/auth.dart';
+import '../features/notifications/notifications.dart';
 import 'theme.dart';
 
 /// Composition root: wiring ApiClient, sesi, tema, dan halaman awal (login/aset).
 class AetsApp extends StatefulWidget {
-  const AetsApp({super.key, this.client, this.prefs});
+  const AetsApp({super.key, this.client, this.prefs, this.push});
 
   final ApiClient? client;
   final SharedPreferences? prefs;
+  final PushService? push;
 
   @override
   State<AetsApp> createState() => _AetsAppState();
@@ -26,6 +28,7 @@ class _AetsAppState extends State<AetsApp> {
   void _onAuthChanged() {
     final prefs = widget.prefs;
     if (prefs != null) unawaited(SessionStore(prefs).save(api));
+    if (api.isLoggedIn) unawaited(widget.push?.registerForUser());
     setState(() {});
   }
 
@@ -35,7 +38,7 @@ class _AetsAppState extends State<AetsApp> {
       title: 'AETS Mobile',
       theme: appTheme(),
       home: api.isLoggedIn
-          ? AssetsPage(api: api, onLoggedOut: _onAuthChanged)
+          ? AssetsPage(api: api, onLoggedOut: _onAuthChanged, onBeforeLogout: widget.push?.unregister)
           : LoginPage(api: api, onLoggedIn: _onAuthChanged),
     );
   }

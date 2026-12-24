@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:aets_mobile/core/api_client.dart';
 import 'package:aets_mobile/core/errors.dart';
 import 'package:aets_mobile/core/qr.dart';
+import 'package:aets_mobile/features/notifications/notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -128,5 +129,30 @@ void main() {
       throwsA(isA<ApiException>()),
     );
     expect(offline.pendingCount, 0);
+  });
+
+  test('daftar dan hapus device token push lewat API + PushService.unregister', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final seen = <String>[];
+    server.listen((req) async {
+      final body = await utf8.decoder.bind(req).join();
+      seen.add('${req.method} ${req.uri.path} $body');
+      req.response
+        ..statusCode = req.method == 'POST' ? 201 : 200
+        ..headers.contentType = ContentType.json
+        ..write('{"message":"ok"}');
+      await req.response.close();
+    });
+
+    SharedPreferences.setMockInitialValues({'aets_fcm_token': 'fcm-tok-1'});
+    final prefs = await SharedPreferences.getInstance();
+    final api = ApiClient(baseUrl: 'http://127.0.0.1:${server.port}/api')..restoreSession('tok', 'Admin', 'admin');
+    await api.registerDeviceToken('fcm-tok-1', platform: 'android');
+    await PushService(api).unregister();
+
+    expect(seen[0], 'POST /api/device-tokens {"token":"fcm-tok-1","platform":"android"}');
+    expect(seen[1], 'DELETE /api/device-tokens {"token":"fcm-tok-1"}');
+    expect(prefs.getString(PushService.prefsTokenKey), isNull);
+    await server.close(force: true);
   });
 }

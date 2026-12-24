@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'app/app.dart';
 import 'core/api_client.dart';
 import 'core/session_store.dart';
+import 'features/notifications/notifications.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -16,6 +17,8 @@ Future<void> main() async {
   final api = ApiClient();
   SessionStore(prefs).restore(api);
   api.attachPrefs(prefs);
+  final push = PushService(api);
+  unawaited(push.init());
   if (api.isLoggedIn) unawaited(api.syncPending());
-  runApp(AetsApp(client: api, prefs: prefs));
+  runApp(AetsApp(client: api, prefs: prefs, push: push));
 }

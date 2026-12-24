@@ -24,6 +24,7 @@ lib/
     opname/  opname.dart, opname_list_page.dart, opname_detail_page.dart
     scan/    scan.dart, scan_page.dart, scan_uuid_page.dart, manual_lookup.dart, qr_camera_view.dart
     transfer/ transfer.dart, transfer_page.dart   # ajukan transfer dari detail aset
+    notifications/ push_service.dart, notifications.dart  # FCM: daftar token, notif lokal foreground, hapus saat logout
   shared/
     widgets/error_view.dart # dipakai >=2 fitur (assets, opname)
     models/asset.dart       # pembungkus objek aset API (assets, opname); raw tetap bisa diakses
