@@ -71,7 +71,7 @@ Buka `http://localhost:3000` (landing publik), lalu `/login` dengan akun demo.
 
 ```powershell
 cd backend
-php artisan test        # 36 test, 264 assertion — butuh DB MySQL asset_tracker_test
+php artisan test        # 37 test, 271 assertion — butuh DB MySQL asset_tracker_test
 ```
 
 `backend/phpunit.xml` memakai koneksi MySQL `asset_tracker_test` (bukan `:memory:`). Buat database kosong sebelum menjalankan test:
@@ -96,15 +96,30 @@ CI (`.github/workflows/ci.yml`): job `backend` (MySQL 8 service, PHP 8.4, `php a
 2. Menu **Transfer** → pilih aset & site asal, site tujuan **Gudang Cabang**, (opsional) lokasi tujuan → **Buat Draft**.
 3. **Setujui** → **Dispatch** (aset jadi `In Transit`) → **Receive** (aset pindah site, kembali `Available`).
 
+## Documentasi serah terima
+
+- `docs/PANDUAN_ADMIN.md` — operasional admin: akun, master data, workflow, backup/restore, monitoring, service latar belakang.
+- `docs/PANDUAN_PENGGUNA.md` — panduan harian teknisi & karyawan (web dan mobile).
+- `docs/SERAH_TERIMA.md` — checklist serah terima + batas garansi dan dukungan.
+
+Monitoring eksternal (uptime 24/7 + alert email) disambungkan saat deploy: arahkan UptimeRobot ke
+`https://<domain>/api/health` (interval 1 menit, alert ke email admin); alert error aplikasi via
+`LOG_SLACK_WEBHOOK_URL` + `LOG_STACK=daily,slack`.
+
 ## Acceptance criteria (PRD v1.3)
 
 | AC | Status | Bukti |
 |---|---|---|
-| AC1–AC6 | Lulus | `backend/tests/Feature/TenantIsolationRbacTest.php` |
-| AC7 audit log | Lulus | idem |
+| AC1–AC6 | Lulus | `backend/tests/Feature/{TenantIsolationRbacTest,TransferFlowTest,ApprovalWorkflowTest,WorkOrderTest}.php` |
+| AC7 audit log | Lulus | `TenantIsolationRbacTest.php` |
 | AC8 dashboard | Lulus | `test_dashboard_numbers_match_database_for_logged_in_tenant` |
-| AC9 CI | Siap | `.github/workflows/ci.yml` (hijau lokal; run pertama setelah push) |
+| AC9 CI | Lulus | run terakhir di GitHub Actions (backend + web + mobile) hijau |
 | AC10 landing + akun demo + transfer | Sebagian | Landing publik + alur transfer terverifikasi lokal; deploy belum |
+| AC11 fitur Tahap D teruji | Lulus | feature test FCM/approval/transfer/damage report; CI hijau |
+| AC12 rate limit + keamanan | Lulus | throttle login/register, SecurityHeaders, `composer audit` / `npm audit` di CI |
+| AC13 backup + restore | Sebagian | `backup:run`/`backup:restore`, `BackupRestoreTest` lulus; jadwal harian 02:00 aktif lokal, prod menunggu deploy |
+| AC14 monitoring | Sebagian | `GET /api/health`, `health:check` per menit + log; alert eksternal menunggu deploy |
+| AC15 serah terima | Sebagian | `docs/PANDUAN_ADMIN.md`, `docs/PANDUAN_PENGGUNA.md`, `docs/SERAH_TERIMA.md`; akun/URL produksi diisi saat deploy |
 
 ## Belum dikerjakan
 
