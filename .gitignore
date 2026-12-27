@@ -1,0 +1,15 @@
+# Secret & kredensial — jangan pernah ter-commit (aturan SOUL: secret hanya di file ter-gitignore)
+.env
+.env.*
+!.env.example
+key.properties
+*.jks
+*.keystore
+*.p12
+*.pem
+*-credentials.json
+service-account*.json
+
+# Catatan: mobile/android/app/google-services.json sengaja TIDAK di-ignore —
+# file itu wajib untuk build Firebase Android dan berisi konfigurasi publik
+# (API key dibatasi lewat Android app restriction di Google Cloud Console).
